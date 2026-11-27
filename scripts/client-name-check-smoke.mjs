@@ -33,7 +33,7 @@
  * 用法：`node scripts/client-name-check-smoke.mjs`
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -133,6 +133,39 @@ run('★ 注入自证：漏 import 一个函数时本闸必须红', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+// ── 3. 死 import：导入了但本文件一个字都没用 ─────────────────────────────
+//
+// 为什么归在这道闸里：它和「未定义标识符」是**同一类不可见性**——`.tsx` 不在 `tsc`
+// include 里，而 `tsc` 即使跑也不报未使用的 import（要 `noUnusedLocals`，本仓没开，
+// 开了会一次照出上百条存量）。所以只能自己扫。
+// 本会话手工发现过三处这类残留（`specKeycap` / `sameSpec` / 三条 domain 类型），
+// 每一次都是"改完忘了收"，没有任何工具会响。
+run('src/client/** 没有导入了却不使用的名字', () => {
+  const dir = join(process.cwd(), 'src', 'client');
+  const offenders = [];
+  for (const name of readdirSync(dir)) {
+    if (!/\.(ts|tsx)$/.test(name)) continue;
+    const src = readFileSync(join(dir, name), 'utf8');
+    // 注释里的名字不算使用（否则「在注释里提了一句」会把死 import 洗成活的）
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const body = code.replace(/^import[\s\S]*?from\s*['"][^'"]+['"];?/gm, '');
+    const specifiers = [...code.matchAll(/^import\s+(?:type\s+)?\{([^}]*)\}\s*from/gm)]
+      .flatMap((m) => m[1].split(','))
+      .map((raw) => raw.trim())
+      .filter(Boolean)
+      .map((raw) => raw.replace(/^type\s+/, '').split(/\s+as\s+/).pop().trim());
+    for (const spec of specifiers) {
+      if (spec === '') continue;
+      if (!new RegExp(`\\b${spec.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(body)) {
+        offenders.push(`${name}: ${spec}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [],
+    `这些名字被 import 进来却没被使用（切走注释后仍找不到）：\n      ${offenders.join('\n      ')}`);
 });
 
 console.log(`\n${failed === 0 ? '✅' : '❌'} client-name-check-smoke: ${failed === 0 ? '.tsx 的名称检查这道闸活着' : `${failed} 条不合格`}`);
