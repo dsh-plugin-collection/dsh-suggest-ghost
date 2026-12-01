@@ -11,7 +11,8 @@
 
 | 文档 | 内容 |
 |---|---|
-| [`../README.md#兼容性`](../README.md#兼容性) | 支持矩阵本体：9 个代次 × 5 个面的逐格读数 |
+| [`../README.md#支持的-dsh-内核`](../README.md#支持的-dsh-内核) | 支持声明本体：哪代支持、`engines.dsh` 声明、两条边界、一处可见差异 |
+| [verification.md](./verification.md) | 逐格验证台账：9 代 × 5 面、哪些面在这台机器上判不了、四条读数纪律、怎么复跑 |
 | [cross-kernel-support.md](./cross-kernel-support.md) | 那张表为什么长这样：安装面与准入面两套口径、0.2.0 起的加载期硬拒绝、0.1.7 的 settings 体系迁移、怎么自己复现一次跨代验证 |
 | [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md) | 逐代明细证据与踩坑台账（§20 起是 0.2.2 线，§22 登记 rc.5，§23 加设置面） |
 | [../scripts/cross-kernel/generations.mjs](../scripts/cross-kernel/generations.mjs) | 代次清单的唯一事实来源（改代次只改这一处） |
