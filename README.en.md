@@ -247,294 +247,39 @@ to `F7`, saved, and was still `F7` after a hard refresh (FINDINGS §23 / the PR 
 Four reading rules: **undetermined ≠ green** (the first two generations have no gate at all, so an
 assembly GREEN does not prove admission was verified); **unmeasurable ≠ passed** (the 🟡 column proves
 neither that rebinding is broken nor that it was verified); an enumerated peer list ≠ the kernel's
-matching rule (see the two-calibre note below); and the UI face is the only one of the five that
+matching rule (the two calibres are explained in [docs/cross-kernel-support.en.md](docs/cross-kernel-support.en.md)); and the UI face is the only one of the five that
 answers "did the user actually see it" — it is also the one the other four most easily hide.
 
-### Peer enumeration, and the hard gate that starts at 0.2.0
-
-Peer deps are written as an **explicit generation list** (`^0.1.2-rc.1 || ^0.1.5-rc.1 || ^0.1.7-rc.2 ||
-^0.2.0-rc.2 || ^0.2.2-alpha.2` — all six `@deepseek-ai/dsh-*` peers carry exactly this string) rather than `>=0.1.2-rc.1`.
-The reason splits into two calibres, and they must not be conflated (measured 2026-10-30, FINDINGS §20.4):
-
-- **Install side** (npm/pnpm resolving peers, no `includePrerelease`): node-semver excludes prereleases from
-  every range unless a comparator carries the same `[major.minor.patch]` tuple, so `^0.1.2-rc.1` is false for
-  `0.1.5-rc.1`, and so is `*` — **no range spans generations**, and every new rc needs another entry.
-  ✅ Fixed 2026-11-09 (issue #149): peerDependencies now includes `^0.2.2-alpha.2`, so the install side matches 0.2.2 prereleases.
-- **Admission side** (what the kernel actually runs: `semver.satisfies(v, range, { includePrerelease: true })`):
-  measured, `^0.1.2-rc.1` **covers all of 0.1.x** (including `0.1.7-rc.1`), `^0.2.0-rc.2` covers everything
-  in `>=0.2.0-rc.2 <0.2.2-0` (including `0.2.1-rc.5`), and `^0.2.2-alpha.2` covers everything
-  in `>=0.2.2-alpha.2 <0.2.3-0` (including `0.2.2-rc.1`) — while all of those are false on npm's calibre.
-
-⇒ **"Add an enumeration entry" is an install-side concern, not an admission requirement.** That is why this repo
-did **not** widen its peer ranges for an alpha line (doing so writes an unverified generation into the support
-claim). That reading has now been tested on two rc builds inside the same `[major.minor.patch]` tuple:
-`0.2.2-rc.1` and `0.2.2-rc.5` were registered **without** a new peer entry (both still carry
-`peerRange: ^0.2.2-alpha.2`, see `scripts/cross-kernel/generations.mjs`) and only needed "register the generation
-and re-run" — nine greens (2026-11-20 / 2026-11-26, FINDINGS §22 / §23). The same will hold when `0.2.2` ships.
-
-**At `0.2.0` this stopped being an install-time hint and became a load-time hard rejection.** While composing a profile the kernel checks each peer with `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` and skips the whole bundle on a miss:
-
-```
-dsh: skipping profile bundle "dsh-suggest-ghost": Error: Plugin … is incompatible
-with dsh 0.2.0-rc.2: peerDependencies {…}
-```
-
-Two details worth remembering:
-
-- the gate passes **`includePrerelease: true`**, but that is not a blank cheque: `^0.2.0` (without the rc) is still
-  false for `0.2.0-rc.2` (false under both calibres) — admitting that generation takes the rc-carrying lower bound;
-- `dsh plugin allow-version` grants an **exact-version** exemption, which bypasses the check rather than fixing it.
-  On the admission side the real fix is registering the generation in `scripts/cross-kernel/generations.mjs` and
-  re-running it; only the install side is fixed by adding an enumeration entry.
-
-### The 0.1.7 settings rework (the only substantial source change)
-
-`0.1.7` removed the whole `settings.yaml` system, so the plugin's data channel had to move:
-
-| | `0.1.5` | `0.1.7+` |
-|---|---|---|
-| User-editable options | `ctx.settings.register(ns, schema, …)` | per-field `.volatile()` in `Config`; the kernel projects the **plugin's own Config schema** into a form, ns = Loader entry id |
-| host → client | `_push` on a `SettingsScope` | `ctx.settings.update(ns, {_push, _hot})` (both volatile: `_push` = suggestion cell, `_hot` = hotness/history cell) |
-| client reads | `settingsScope.bind(ns).get()` | `remote.settings.describe()` (first read + event-driven re-read) |
-| client → host | `scope.set('_ops', …)` | `remote.settings.mutate(ns, [{op:'set',path:['_ops'],…}])` |
-| change signal (host) | `scope.watch` | `settings/document-updated(ns, revision)` event |
-| change signal (client) | `scope.subscribe` | `remote.$on('settings/document-updated')` |
-
-**The payload shape is unchanged** (the `_push` / `_ops` JSON, including the `suggestionSessionId` / `historySessionId` ownership guards) — only the carrier moved, so the client's parsing and ownership logic needed no rewrite.
-
-Three details that only surface when you try them:
-
-- **`Config` must not be marked `.volatile()` as a whole**, and `z.object({…}).volatile().dict` must not be spread back in — the former exposes the strategy parameters as form fields too, the latter drops each field's own `meta` during flattening and makes the entire form invisible. Mark **per field**.
-- **A volatile field resolves to a reference** (cosmokit's `Volatile<T>`), not a bare value, so reads must go through `.get()`. `flattenConfig()` flattens those references into plain values so the rest of the plugin is generation-agnostic; it also accepts bare values, so `0.1.5` and earlier keep working.
-- **`provider` / `model` changed from `z.string().min(1)` to `.default('')`**: once they are form fields, being required means the plugin "cannot start until filled in", while the intended meaning of empty is "follow the deployment default".
-
-### Other cross-generation choices
-
-- **No `settingsNamespace()`**: the helper was removed in `0.1.2`, and importing it at runtime makes the whole module fail to link. It only validated and returned the branded string unchanged, so the code asserts the literal instead (`'suggest-ghost' as SettingsNamespace`).
-- **No `deepFreeze` import**: `0.1.1` exports it from `dsh-llm`, `0.1.2` moved it into the new `dsh-util-values` and stopped re-exporting it — and that package does not exist on `0.1.1`, so switching the import source would only break the other generation. `src/generate.ts` ships an equivalent implementation (iterative traversal, cycle-safe, skips `AbortSignal`).
-- **The client bundle takes no types from `@deepseek-ai/dsh-client-runtime`**: that package is `0.1.1`-only and was split out in `0.1.2`. `lib/client.js` was measured to have zero kernel imports (only `react`), so it is generation-independent; the minimal `ctx.remote` face is declared client-side (see `RemoteLike` in `src/client/index.ts`).
-- **`source.kind` is `'user'`, not `'plugin'`**: `0.1.7` dropped the `plugin` kind and the `schedule` kind it added does not exist on `0.1.5`, so the two generations have no overlap. The field only builds a one-shot LLM request payload; it is not persisted or projected.
-
-### Known trade-offs
-
-- **Old settings do migrate**: a value tweaked on the `0.1.5` settings page was measured restoring as-is on `0.2.0` — the profile document holds non-default values today (`historyMaxEntries: 77`, `historyCrossSession: true`), and a restart reads that persisted value rather than the previous run's memory.
-- **Two host→client cells, one write**: `_push` carries only `{suggestion (+frame/final),
-  suggestionSessionId, completion (+final), error}` while `_hot` carries only
-  `{hot, total, history, historySessionId}`. Each cell has its own fingerprint, so a pure hotness
-  change no longer rewrites the suggestion cell; when both are dirty they are merged into a single
-  `settings.update`. Absent cell = keep current value, never clear (a new client on an old host
-  still has no `_hot` and must not wipe the hotness list).
-- **After a host upgrade, refresh the page** (no host restart needed). The client bundle is served by
-  that same host (`lib/client.js`), so version skew only affects **tabs that were already open before
-  the upgrade** — and the two cells behave differently there (verified against the old code, not
-  assumed): the **hotness list goes empty** (the old code maps an absent `hot` to `null`,
-  `src/client/index.ts:1840-1842` at `1c205d6`), while the **history ring merely stops updating**
-  (the old code treats an omitted `history` as keep-current). Suggestions are unaffected — they still
-  ride in `_push`. Neither means data loss: the authoritative store of the hotness table is the
-  `suggest_ghost_hotness` domain (`src/hotness-store.ts:44-45`) and `_hot` is only the snapshot handed
-  to the client, so a refresh brings both back.
-- **Hot-cell write-coalescing window (1000 ms)**: only **hot-only** changes are coalesced (rapid
-  typing, a burst of ops); the **suggestion cell is always written immediately** and is never
-  delayed by the window, and **both `pull` and `complete` (the op the client sends while
-  composing) yield it** — the window is abandoned exactly when someone is about to use the hot
-  table. The
-  post-restore re-push and plugin unload also bypass the window. **User-visible cost**: the hot
-  table's **ranking** may lag by ≤1.5 s — **the suggestion itself is unaffected**. Measured on real
-  session logs with the pure scoring function (**120 sessions / 8134 judgements**): the
-  unconditional rate of "nothing offered this time" is ≈ **0.033 %** (3 cases), while a snapshot
-  lagging a **whole turn** costs 12.6 % — the visible cost of a staleness window depends on the
-  ratio *user input cadence ÷ staleness bound* (measured here: median inter-input gap 341 s, only
-  0.29 % ≤ 1.5 s), **not on the window size itself**. Recompute with
-  `node --experimental-strip-types scripts/hot-window-staleness.mjs` /
-  `scripts/hot-window-timeline.mjs` (deliberately **not** wired into `test:smoke`). Under
-  programmatic bursts (adjacent inputs ≤1.5 s) that 12.6 % becomes a real cost — see issue #63.
-- **Do not treat "volatile fields are not persisted" as a guarantee**: this plugin's `_ops` / `_push` are written into the profile document, and the clear-after-consume write is refused as a nested transaction, so a payload stays on disk and a fresh instance replays it at boot (measured in an isolated instance: one leftover `complete` was consumed before any client connected). See the cold-start section above and issue #22.
-- **No polling on the client**: what `0.1.7` removed along with `settingsScope` is only `scope.subscribe`. The kernel has a separate Host→client event channel — `ctx.remote.$on('settings/document-updated')`, on dsh-api-remotes' forwarding allowlist (mode `emit`). The kernel's own settings page drives `SettingsDescribeMirror` off exactly that. This plugin subscribes the same way, so `describe()` is issued only when the host actually pushes `_push`, plus once at startup and once per `connection/reset`.
-
-How to reproduce: build an isolated profile for the kernel under test (point `$DSH_HOME` at a temp directory and hardlink its `node_modules` to that kernel tree with `cp -al`, so upward resolution cannot leak into the other generation), then check manifest composition with `dsh --profile <p> --dump-config` — **on 0.2.0 this is the step that surfaces the peer-gate rejection** — and watch plugin loading via `dsh --profile <p> "say hi"` and `dsh --profile <p> -- --no-open --port <p>`. Headless runs stop at `MISSING_CREDENTIAL` (the temp home has no credentials) — a point after plugins have loaded.
-
-## Development
-
-```
-Host side, src/*.ts (25 modules). Each file opens with its own responsibility comment, so this lists layers, not one line per file:
-  entry + config  index.ts: turn/end(completed) -> bounded generation; the 39 .volatile() items of Config project into the card six sections
-  generation      generate.ts (transcript -> sanitize -> routeOf -> llm.stream -> purify; flattenConfig unwraps volatile references),
-                  transcript.ts, sanitize.ts, inline.ts + completion-gate.ts (pause completion), prompt-override.ts, regen.ts, forget.ts
-  state + channel settings.ts (payload shapes of _push / _hot / _residual / _ops + effectiveConfig), deferred-writes.ts, live-settings.ts,
-                  hotness.ts + hotness-store.ts + hotness-domain-pool.ts, coldstart.ts, domain.ts, projection.ts
-  route + trace   model-catalog.ts (data behind the card two dropdowns), stream.ts + stream-service.ts,
-                  trace.ts + trace-gate.ts + fault-signature.ts, text-match.ts
-
-Client side, src/client/ (25 modules; the decision logic stays pure so it can be asserted offline):
-  index.ts renders the ghost (remoteSettingsScope() adapts the minimal scope face in settings-scope.ts);
-  keyspec.ts is the keybinding arbitration table (ownerOfKey / KEY_TABLES / bindingConflicts);
-  accept-key / accept-guard / accept-source / yield-key decide the accept, overlay-geometry and completion-align the box and the
-  alignment, history and chunk the scoring and the word split, ghost-lang the interface language,
-  inline-arm-policy the armed state machine, stream-ghost and pending-* the frame painting and the in-flight indicator,
-  ops-envelope / ops-write-queue / settings-result the client->host channel, failure-note the one-shot failure note,
-  settings-card.tsx + styles.ts + useGhostT.ts the card, its CSS and its bilingual copy (keybinding table, Ignored list and
-  hotness manager all live inside that card)
-
-Tests, scripts/: smoke suites and session-log replay; cross-kernel/generations.mjs is the single source of truth for the generation list
-```
-
-### Read this before touching the settings channel
-
-`_ops` / `_push` / `_hot` / `_residual` are every channel this plugin writes into settings
-(`_push` and `_hot` are the two host→client cells the client reads; `_residual` is a
-**host-internal** cell holding a suggestion whose session never checked in, #56 — the client
-never reads it, so it stays out of the projection surface), and three separate bugs came
-from that channel's semantics, not from business logic: `mutate()`'s third argument means "the
-revision I read" rather than "the value I want to overwrite", so a refused write can look like a
-successful one; a zod schema and a TS union are two separate truths, so adding an operation to only
-one of them drops payloads in silence; and a single-slot last-wins snapshot cannot carry a payload
-that exists for one moment, because the reader sees whatever was newest when it read. Three more that
-bite repeatedly: a volatile reference captured by `apply(ctx, config)` freezes after the first config
-write, `settings/document-updated` never reaches the plugin's own `ctx`, and any settings write issued
-from inside that event callback is refused as `HMR transactions cannot be nested` (the AsyncLocalStorage
-transaction survives `await`, so deferring by a tick does not escape it). A separate section there
-explains why traces have to go to stdout: `ctx.logger` writes nowhere in a healthy process, so the only
-runtime-visible channel is `console.log` tee'd into the host log, and this plugin tags those traces with
-`[dsh-suggest-ghost][ops-trace]` to keep them distinguishable from debug noise.
-
-Contribution flow on Gitea (the correct `tea comment` form and why the wrong one
-fails silently, branch/PR rules, `lib/` and main-checkout discipline) lives in
-[docs/gitea-workflow.md](docs/gitea-workflow.md).
-
-[docs/internals-cordis-settings-pitfalls.md](docs/internals-cordis-settings-pitfalls.md) covers
-each as symptom, root cause, correct usage, wrong usage, with file:line and commit evidence. Every
-claim there is graded as fixed, awaiting a host restart, kernel contract, or plugin-local experience,
-and a pre-change checklist is at the end.
-
-### Which copy the host actually loads
-
-**The host loads the worktree that `<profile>/node_modules/dsh-suggest-ghost` resolves to, not the one
-you are editing.** On this machine:
-
-```
-~/.dsh/profiles/web/node_modules/dsh-suggest-ghost
-  -> ~/workspace/dsh-plugins/dsh-suggest-ghost
-```
-
-Two related facts decide whether a verification round counts:
-
-- `lib/` is **committed to this repository**. The host imports `lib/index.js` (`package.json` `main`)
-  and `lib/client.js` (`exports["./client"]`). `src/*.ts` is only source: edit `src/`, skip the build,
-  restart the host, and it loads the previous bytecode.
-- Several git worktrees can exist at once (unavoidable when issues are fixed in parallel), and the
-  symlink points at exactly one of them. Changes built in any other copy never reach the host.
-
-Both checks are read-only:
-
-```bash
-node scripts/artifact-freshness.mjs   # is lib/ older than src/ (2s tolerance); which copy is deployed
-node scripts/gitignore-check.mjs      # tracked files covered by an ignore rule; fatal exits non-zero
-```
-
-The second check guards a silent failure mode. `lib/` has to stay tracked, so any rule that covers it
-(`build/`, `lib/`, `src/` in `.gitignore`, or a rule in `~/.config/git/ignore`) makes **newly created
-files in that directory stay out of the index**. The files are on disk, the build succeeds,
-`git status` looks clean, and `git checkout` cannot restore them, because git never knew they existed.
-One trap in the check itself: `git check-ignore` skips tracked paths unless you pass `--no-index`,
-which is precisely the case worth catching.
-
-Order of work, so a fix is not lost between editing and verifying:
-
-1. Change your worktree, run `pnpm run test:smoke`, continue only when it is green.
-2. Run `node build.mjs` and commit `src/` and `lib/` **together**.
-3. Run `node scripts/artifact-freshness.mjs` to confirm the build is current and the deployed copy is
-   the one you want the host to load.
-4. Only then ask for a restart. Never verify uncommitted work: concurrent sessions and external tools
-   write to this working tree without warning, and committed content is the only thing that comes back.
-
-### Applying host-side changes without a restart
-
-After editing `src/index.ts` and running `node build.mjs`, the default configuration needs a host
-restart. That is a profile setting, not a platform limit: `@deepseek-ai/dsh-hmr` reloads plugin
-source, but this profile composes it as `config: { root: [] }`, and its README says an empty `root`
-keeps "only explicit configuration watches", i.e. the profile's config files only.
-
-A second reason is the one developers trip over: the default `ignored` is
-`["**/node_modules", "**/.*", "cache", "data"]`, and during development this plugin lives at
-`profiles/web/node_modules/dsh-suggest-ghost` (a `link:` dependency). **Even `root: ["."]` would
-not watch it**, because the ignore pattern excludes that path.
-
-To watch it, append this to the profile's `cordis.patch.yml` (keep `root` narrow so Chokidar does
-not walk all of node_modules):
-
-```yaml
-- id: hmr
-  disabled: false
-  config:
-    root:
-      - node_modules/dsh-suggest-ghost/lib
-    ignored: []
-    debounce: 100
-```
-
-Validate the overlay without booting: `dsh --profile web --patch <file> --dump-config`, then check
-that `id: hmr` carries those three keys and no other entry changed.
-
-Once it is on, the log tells you whether a reload happened, so you never verify stale bytecode
-again. Rather than doing this by hand, `pnpm run sandbox` (`scripts/dev-sandbox.mjs`) handles it: its own
-`DSH_HOME`, its own copy of the plugin artifacts, automatic port avoidance, removal of leftover payloads
-that would otherwise be replayed at boot, and it prints the greps worth watching. The script itself carries
-no plugin-specific knowledge; that lives in this repo's `package.json` under `sandbox` (`entry`, `rewrites`,
-`disable`, `greps`).
-
-Every mount prints one line:
-
-```
-[dsh-suggest-ghost][ops-trace] apply called; artifact mtime=<mtime of the loaded lib/index.js>
-```
-
-`touch lib/index.js`, then look for that line again. A new mtime means the new build is in memory;
-an unchanged mtime means the process is still running the previous bytes, so whatever the
-verification shows is not about your change. Client-side work needs no host restart at all: the
-browser module graph is loaded separately, so a page refresh is enough.
-
-> Limitation: reloads run inside the kernel's `runExclusive` transaction, so settings writes the
-> plugin issues from an event callback are refused during reload as well (pitfall 1.5 in
-> `docs/internals-cordis-settings-pitfalls.md`). A failed `_ops` clear right after a reload is
-> expected; judge the reload by the `apply called` mtime, not by that failure.
-
-### Cold-start semantics (why it works right after a restart)
-
-"No data after a restart" is a misreading: **history lives in the session log, and the host re-sends the suggestion after checking it semantically.**
-The old design used *time* as the criterion (invalidate on restart, seed only when an event arrives), which left two gaps.
-It now uses *semantics*:
-
-- The **history ring** is a cache of the session log: on a pull miss it is recomputed from the log (`ringFor`), so there is no
-  "seeding moment" and therefore no race where a pull arrives before the first event. Live sessions maintain it incrementally.
-- A **suggestion** is valid iff its turn is still the session's last completed turn (`suggestionIsCurrent`). The host runs
-  that check on every state assembly: still valid → restored as-is (your last suggestion is there when the page opens,
-  no need to wait for a new turn); provably stale → cleared.
-- All three push paths (pull reply / turn end / hotness-restore re-push) share one state assembler
-  (`statePushOf`), and the client pulls at the single point where a session binding succeeds.
-
-> **Difference from 0.1.5**: there `_push` landed in `settings.yaml`, so the previous suggestion could be read back
-> after a restart. On `0.1.7+` volatile fields are not persisted, so **the last suggestion must be regenerated after a
-> restart** — it returns as soon as the next turn completes. History prefix completion and the hotness panel keep working
-> throughout, since they read the session log and the storage domain rather than a volatile field.
-> Do not confuse this with your *settings values*, which do live in the profile document and do migrate (see Known trade-offs).
-
-```bash
-pnpm run build       # tsc compiles host + esbuild bundles client → lib/
-pnpm run test:smoke  # pure-function smoke tests (incl. hotness persistence and cold-start semantics)
-pnpm run test:e2e    # end-to-end over the real stacks: hotness persist→restore; cold-start reconciliation/pull
-pnpm run replay      # replay the completion pipeline with real session logs
-pnpm run sandbox     # boot an isolated second DSH instance (no restart; live artifacts untouched)
-pnpm run sandbox:check    # composition check only; sandbox:deploy <dir> installs a build only
-```
+The two semver calibres, what exactly the 0.1.7 settings migration changed, and how to reproduce a cross-generation run are written up in [docs/cross-kernel-support.en.md](docs/cross-kernel-support.en.md). Per-generation evidence lives in `scripts/cross-kernel/FINDINGS.md`, and the generation list has a single source of truth: `scripts/cross-kernel/generations.mjs`.
 
 ## Known limitations
 
 - The cross-session hotness table is now persisted (host storage domain, lands in `~/.dsh/storages/suggest_ghost_hotness.json`): frequencies survive restarts instead of accumulating from zero. The storage-domain peer is optional, so a host composition without it (a minimal headless one, for instance) degrades to in-memory automatically and clears on restart
 - After a restart, history completion and the previous suggestion are available immediately (the criterion is semantic, not restart timing); a suggestion for a **new** turn still requires that turn to finish — that is inherent to "predict the next prompt", not a startup delay
 - The management panel lists and filters the pushed top-K snapshot (50 entries by default; "N total" shows the full count); host-side search beyond the top-K is not implemented
-- - Delete only clears the current tally — typing the same text again re-counts; pin is the "never evicted" semantic. "Make this line go away forever" is the ghost's `forgetKey` (see *Forget a line* above), which is a different action from the Delete button in the hotness panel
+- Delete only clears the current tally — typing the same text again re-counts; pin is the "never evicted" semantic. "Make this line go away forever" is the ghost's `forgetKey` (see *Forget a line* above), which is a different action from the Delete button in the hotness panel
 - LLM suggestions cover only the current session; to include text from other sessions as candidates, enable "cross-session search"
 - Every completed turn triggers one suggestion model call (regardless of whether the input box has content); disable it in settings to save tokens if not needed
+
+## For plugin developers
+
+Three sentences to get started; the detail lives in the docs:
+
+- **Edit `src/`, build `lib/`, commit both.** The host loads `lib/`, and the smoke suites import `lib/` too, so re-running them without a rebuild tests the old bytes.
+- The host loads the working copy that the profile symlink resolves to, which is not necessarily the one you are editing. Two read-only checks before you start: `node scripts/artifact-freshness.mjs` and `node scripts/gitignore-check.mjs`.
+- To verify host-side changes without a restart, use `pnpm run sandbox` for an isolated instance; branch, PR and comment conventions are in [docs/gitea-workflow.md](docs/gitea-workflow.md) (Chinese).
+
+There is exactly one outward contract: `EditableFields` in `src/index.ts`, the 39 `.volatile()` items the kernel projects into the settings form. **What an empty value means differs per field** - provider and model must be a pair; an empty `dismissKey` or `forgetKey` is the legal "give that action up"; an empty or whitespace-only prompt means "use the built-in template". See the [Configuration](#configuration) section above.
+
+## Technical documentation
+
+**The full index is [`docs/README.md`](docs/README.md)** (Chinese; the two documents below have English counterparts). The most-used entries:
+
+- [The development loop and artifact discipline](docs/development.en.md): module map, which copy the host loads, applying host-side changes without a restart, cold-start semantics
+- [Cross-kernel support: two calibres, the settings migration, how to reproduce it](docs/cross-kernel-support.en.md)
+- [Kernel settings-channel pitfalls](docs/internals-cordis-settings-pitfalls.md) (Chinese)
+- [Gitea collaboration flow](docs/gitea-workflow.md) (Chinese)
+- [Per-generation verification ledger `scripts/cross-kernel/FINDINGS.md`](scripts/cross-kernel/FINDINGS.md)
 
 ## License
 
