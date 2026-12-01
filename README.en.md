@@ -26,7 +26,7 @@ Ghost text is rendered as a DOM overlay approximation (follows the input's font 
 
 ![Live demo: type character by character, ghost appears, Tab to accept](docs/demo.gif)
 
-**① History prefix completion** (non-empty draft) — the draft reads 这是用于建立历史的 and the ghost paints the rest of that historical message; the small line above the input is the live key-hint line (Appearance → Key hint):
+**① History prefix completion** (non-empty draft) — the draft reads 用一句话 and the ghost paints the rest of that historical message, 说明什么是递归:
 
 ![History prefix completion screenshot](docs/mode-history-real.png)
 
