@@ -6,9 +6,9 @@
 
 [English](README.en.md) | **简体中文**
 
-[![version](https://img.shields.io/badge/version-0.6.0-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-suggest-ghost)
+[![version](https://img.shields.io/badge/version-0.12.0-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-suggest-ghost)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.2.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--0.2.2--rc.5-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 
 > DeepSeek Harness Web 输入预测插件：回合结束后用一次辅助 LLM 调用预测你的下一条提示词，草稿为空时以幽灵文本显示在输入框里；输入过程中则从当前会话历史找前缀补全。Tab 整条采纳，→ 逐词采纳。
 
@@ -16,17 +16,17 @@
 
 纯插件挂载（host 监听回合事件 + client 端 DOM overlay），不改 DSH 任何核心代码。三个模式自动切换：
 
-- **LLM 下一条建议**（草稿为空）：每个回合完成后，把最近几轮对话脱敏后发给建议模型（默认继承主请求路由，不额外配置），产出一条「你大概率会输入的下一句」——Claude Code 同款体验。长会话开启摘要后，早期目标与偏好也会保留，建议质量不随会话长度下降。
+- **LLM 下一条建议**（草稿为空）：每个回合完成后，把最近几轮对话脱敏后发给建议模型（默认走宿主部署的默认路由，不额外配置；怎么选中那条路由见 [模型路由怎么选](#模型路由怎么选)），产出一条「你大概率会输入的下一句」——Claude Code 同款体验。长会话开启摘要后，早期目标与偏好也会保留，建议质量不随会话长度下降。
 - **历史前缀补全**（草稿非空）：zsh autosuggestions 式——从会话历史找前缀命中项，按新近度为主、会话内频次与跨会话热度为辅打分取最优，灰色显示剩余部分。全/半角标点、空白、大小写差异不影响匹配。即时、无网络。
 - **停顿续写**（草稿非空）：输入停 `inlineDelayMs`（默认 100ms）后发一次续写请求，把光标处的下半句以幽灵补出，Tab 整条采纳、`→` 逐词采纳。**耗时与体感预期**：`inlineDelayMs` 只决定"何时发请求"，模型返回本身实测 **1.1~17 秒**（2026-10-20 真实环境 42 次生成：最快 1100ms、中位 4900ms、最慢 16986ms），所以停顿后马上等通常看不到。期间再敲字会中止在途请求并重新开始 —— 但**已经到达的那份续写仍会按对齐判据显示**，不再被丢弃，这类中止在宿主日志里逐次可见（`completion-preempted` / `completion-aborted` / `completion-timeout`）。
 
-幽灵文本是 DOM overlay 近似渲染（跟随输入框字体、跟随滚动），不依赖官方 `setGhost` 输入机能力，rc.6 即可运行；中文输入法组合期间不拦截按键。
+幽灵文本是 DOM overlay 近似渲染（跟随输入框字体、跟随滚动），不依赖官方 `setGhost` 的输入机能力，所以最低支持代 `0.1.2-rc.1` 上也是完整体验；中文输入法组合期间不拦截按键。
 
 ## 效果预览
 
 ![实操演示：逐字输入，幽灵浮现，Tab 一键采纳](docs/demo.gif)
 
-**① 历史前缀补全**（草稿非空）——输入「列出 do」，幽灵自动补全这条历史消息的剩余部分：
+**① 历史前缀补全**（草稿非空）——输入到「这是用于建立历史的」，幽灵补出这条历史消息剩下的部分；上方那行小字是「外观 → 键位提示」打开后的实时键位行：
 
 ![历史前缀补全实拍](docs/mode-history-real.png)
 
@@ -50,7 +50,7 @@ dsh plugin --profile web add dsh-suggest-ghost
 从 GitHub 一行安装（构建产物已随仓库提交，无需本地构建）：
 
 ```bash
-dsh plugin --profile web add "github:WuJiaoJue/dsh-suggest-ghost"
+dsh plugin --profile web add "github:dsh-plugin-collection/dsh-suggest-ghost"
 ```
 
 或者源码方式：
@@ -73,13 +73,17 @@ dsh plugin --profile web add .
 
 | 分组 | 字段 |
 |---|---|
-| LLM 下一条建议 | 启用开关、输出令牌上限、建议字符上限、参考回合数、转录字符预算、超时（毫秒）、provider / model 路由（留空继承主请求）、**建议推理档位 `suggestionReasoningEffort`（默认为空 = 不传）**、**建议提示词 `suggestionPrompt`（默认为空 = 内置模板）** |
+| LLM 下一条建议 | 启用开关、输入字节上限、输出令牌上限、建议字符上限、参考回合数、转录字符预算、长会话摘要（开关 + 摘要字符预算）、超时（毫秒）、provider / model 路由（**两个都留空 = 跟随部署默认**）、**允许继承会话路由 `inheritSessionRoute`（默认关）**、**流式投递 `streamingDelivery`（默认关）**、**建议推理档位 `suggestionReasoningEffort`（默认为空 = 不传）**、**建议提示词 `suggestionPrompt`（默认为空 = 内置模板）** |
+| 历史前缀补全 | 启用开关、跨会话搜索、最大历史条目（0 = 不限）、最少输入字符（历史补全）。六个键位动作都在「键位」分组 |
 | 停顿续写 | 启用开关、停顿时长（默认 100ms）、最少输入字符（停顿续写）、续写长度上限、**续写上下文上限 `completionContextChars`（默认 2000）**、**续写推理档位 `completionReasoningEffort`（默认为空 = 不传）**、**续写提示词 `completionPrompt`（默认为空 = 内置模板）** |
-| 历史前缀补全 | 启用开关、跨会话搜索、最大历史条目、最少输入字符（历史补全）|键位在「键位」分组 |
 | 键位 | **六个动作全部可自定义**：`acceptKey`（下一条建议的采纳）、`localAcceptKey`（历史补全 / 停顿续写的采纳，默认 Tab）、`wordAcceptKey`（逐词采纳，默认 `→`）、`regenKey`（换一条，默认 `Alt+G`）、`dismissKey`（关闭幽灵，默认 `Esc`，**留空 = 不接管这个动作**）、`forgetKey`（**别再补这句**，默认 `Alt+X`，见下条）；另有两个开关（逐词采纳、换一条）挂在各自动作行上，「键位提示」开关在「外观」分区。 |
-| 键位表怎么读 | 分区是一张**快捷键表**：一行一个动作，按「哪张仲裁表接管它」分三组（下一条建议 / 历史补全 · 停顿续写 / 所有形态）。组名不是排版选择——它由 `KEY_TABLES` 投影出来，与撞键检测读同一份数据。行右侧的状态（`已关闭` / `不接管` / `同键`）也都由那张表算出，所以界面不可能承诺一个按下去没反应的键；`同键` 的行下面会写出**胜者是谁**（由 `ownerOfKey` 判，不是文案里写死的） |
+| 键位表怎么读 | 分区是一张**快捷键表**：一行一个动作，按「哪张仲裁表接管它」分三组（下一条建议 / 历史补全 · 停顿续写 / 所有形态）。组名不是排版选择——它由 `KEY_TABLES` 投影出来，与撞键检测读同一份数据。行右侧的状态（`已关闭` / `不接管` / `同键`）也都由那张表算出，所以界面不可能承诺一个按下去没反应的键；`同键` 的行下面会写出**胜者是谁**（由 `ownerOfKey` 判，不是文案里写死的）。这张表的实际渲染见本节末尾的配图 |
 | 别再补这句 | 幽灵出现时按 `Alt+X`，当前这句就**从候选池永久移除**：之后打字不会再补出来，也不会再计入热度（**再打一次也不会复活**），同时从「热度管理」里删掉。可在同一个分区下方的「已忽略」列表里逐条恢复或全部恢复。改键、留空关闭都在 `forgetKey` 里 |
+| 外观 | **键位提示 `showKeyHint`（默认关）**：建议出现时在输入框上方加一行当前键位，内容跟随你在「键位」里改过的每一个键；**生成时输入框发光 `boxGlowEnabled`（默认关，实验性）**与**生成时光标呼吸 `caretGlowEnabled`（默认关，实验性）**：回答「它到底在不在生成」的两个独立指示，同时开就是叠加；**流式投递**虽然也改观感，但挂在「LLM 下一条建议」分区里 |
+| 语言设置 | **建议语言 `languageMode`（默认「自动」）**：自动按输入证据判本轮语言，界面语言作先验，也可指定简体中文 / 繁體中文 / English / 日本語 / 한국어 / Русский / Français / Deutsch / Español；**界面语言权重 `uiLocaleWeight`（默认 100，界面标注区间 0–500）**：只在「自动」下起作用，越大越贴近界面语言，`0` = 判语言时完全不看界面。这一项管的是**幽灵写什么语言**，与上面说的卡片文案语言是两件事。一条容易踩的边界：新会话第一轮没有任何可判的输入证据，此时直接取界面语言先验，**把权重调成 0 也拉不回英文分支**（权重表达的是「有证据时先验值多少」，零证据没有可比较的对象）；中文界面但习惯写英文提示词的用户，首轮会收到中文续写，第二轮起有真人证据即可被推翻，要固定就显式设 `languageMode` |
 | 热度管理 | 跨会话高频短语列表：固定（不参与淘汰、候选恒置顶）、删除、手工新增（默认固定）、清空全部——即时生效，无需保存 |
+
+上表按设置卡的分区顺序排（LLM 下一条建议 → 历史前缀补全 → 停顿续写 → 键位 → 外观 → 语言设置 → 热度管理）；「键位表怎么读」与「别再补这句」两行是键位分区的说明，不是独立分区。
 
 **推理档位为什么默认留空**：`reasoningEffort` 是**按 provider、按 model** 声明的，不是全局开关。
 本机 profile 的 18 个模型里有 9 个根本没声明 `reasoningEfforts`（efficient / fast / lite 等），
@@ -95,32 +99,27 @@ dsh plugin --profile web add .
 > （`suggestion generated …` / `completion generated …`，含
 > `first_text_delta_ms` / `first_reasoning_delta_ms` / `outcome=empty|filtered`）。
 
-也可以在 cordis.patch.yml 按 id 覆盖（作为上述项的初始值）：
+也可以在 cordis.patch.yml 按 id 覆盖（作为上述项的初始值）。**全 39 项与默认值的权威清单就是设置卡本身**，这里不重抄一遍，只列光看名字配不出正确行为的几项：
 
 ```yaml
 - id: suggest-ghost
   config:
-    maxInputBytes: 4096        # 框架化用户提示字节上限
-    maxOutputTokens: 512       # 建议输出令牌上限
-    timeoutMs: 60000           # 辅助请求截止时间（毫秒）
-    maxRecentTurns: 3          # 送入建议模型的最近完成回合数（默认 3）
-    maxTranscriptChars: 12000  # 转录字符预算
-    completionContextChars: 2000  # 续写上下文字符上限（与上面的预算取较小者）
-    contextSummaryEnabled: true  # 长会话摘要开关（旧消息被裁剪时提取摘要）
-    contextSummaryChars: 1500    # 摘要字符预算
-    maxSuggestionChars: 240    # 建议可见字符上限
-    acceptKey: Tab             # 下一条建议的采纳快捷键
-    localAcceptKey: Tab        # 历史补全 / 停顿续写的采纳快捷键
-    wordAcceptKey: Right       # 逐词采纳快捷键（显示名 Right = 裸右方向键）
-    dismissKey: Escape         # 关闭幽灵的快捷键（留空 = 不接管这个动作）
-    forgetKey: Alt+X           # 「别再补这句」的快捷键（留空 = 不接管这个动作）
-    regenKey: Alt+G            # 「换一条」快捷键
-    llmEnabled: true           # LLM 建议开关
-    suggestionReasoningEffort: ''  # 建议调用的推理档位（默认为空 = 不传 = 沿用路由默认）
-    completionReasoningEffort: ''  # 续写调用的推理档位（同上）
-    suggestionPrompt: ''           # 建议的提示词（默认为空 = 内置模板）
-    completionPrompt: ''           # 续写的提示词（同上）
+    provider: ""               # 与 model 成对填写；只填一个 = 半配置 ⇒ 报错，不静默降级
+    model: ""                  # 两个都留空 = 跟随部署默认，而不是跟随本会话（见「模型路由怎么选」）
+    inheritSessionRoute: false # 打开才跟随本会话最近一次请求的路由
+    completionContextChars: 2000  # 与 maxTranscriptChars 取较小者，且只管续写
+    dismissKey: "Escape"       # 空串是合法值 = 不接管这个动作（forgetKey 同理），所以别写 null
+    forgetKey: "Alt+X"
+    wordAcceptKey: Right       # 显示名 Right = 裸右方向键
+    suggestionPrompt: ""       # 空串 = 内置模板；纯空白同样算空（见「自定义提示词」）
+    completionPrompt: ""
+    suggestionReasoningEffort: ""  # 空 = 不传 = 沿用路由默认；档位按 provider 按 model 声明
+    completionReasoningEffort: ""
+    languageMode: auto         # auto 或指定一种（zh / zh-TW / en / ja / ko / ru / fr / de / es）
+    uiLocaleWeight: 100        # 只在 auto 下起作用
 ```
+
+上面写的就是出厂默认（`src/index.ts` 里各字段的 `.default()`），照抄进 patch 不改变行为；要改就改值。
 
 ### 续写带多少上下文（两道上界）
 
@@ -138,6 +137,19 @@ dsh plugin --profile web add .
 调大更准但等待更久；填 0 或负数会被拒绝（那会让续写一条上下文都不带，只会重复你的草稿）。
 
 默认 2000 ⇒ 与调整前的行为逐字节相同。
+
+### 模型路由怎么选
+
+建议与续写这两次辅助调用打哪条路由，判据是 `src/generate.ts` 的 `routeOf()`，四条**只有第 3 条算「跟随」**：
+
+1. `provider` 与 `model` **都**填了 ⇒ 用这一对。
+2. 只填一个 ⇒ **报错**，不静默降级。填了一半说明有人想指定却没写完，猜另一半必然猜错。
+3. 两个都留空且 `inheritSessionRoute: true` ⇒ 先试**本会话最近一次请求用的路由**，试不到退部署默认；两个都没有 ⇒ 报错，错误里写清两条出路。
+4. 两个都留空且继承关着（**默认**）⇒ 用宿主的部署默认（`agentDefaultModel`）。
+
+**为什么默认关继承**：开着它，主会话一旦切到一条坏掉的路由（401、配额耗尽），建议与停顿续写会**全部跟着漂过去**，全线哑掉而界面上看不出来。代价是「辅助调用自然跟着主会话走」这个直觉不再成立：想让它们用同一个模型，就去「LLM 下一条建议」分区把开关打开，或者把 `provider` / `model` 显式填成那一对。
+
+设置卡里的 provider / model 是**下拉框**，候选来自宿主模型目录（`src/model-catalog.ts`）；只有目录读不到时才退成手填。两个要么都选，要么都留空。
 
 ### 自定义提示词
 
@@ -176,8 +188,15 @@ dsh plugin --profile web add .
 
 
 <div align="center">
-  <img src="docs/settings-card.png?v=3" width="640" alt="Suggest ghost 设置卡片（Settings → Plugins）"/>
+  <img src="docs/settings-card.png?v=4" width="640" alt="设置卡片顶部：显示设置 + LLM 下一条建议分区"/>
 </div>
+
+<div align="center">
+  <img src="docs/settings-keybinds.png?v=1" width="640" alt="键位分区是一张快捷键表：三组六行，右侧是键帽与开关，下面接外观与语言设置"/>
+</div>
+
+> 两张图是真宿主（DSH 0.2.2-rc.1）里这张卡片的实际渲染，数值与出厂默认一致：上图是卡片顶部与「LLM 下一条建议」分区，
+> 下图是「键位」分区那张快捷键表（三组六行），下面接「外观」与「语言设置」。
 
 ## 安全
 
@@ -186,31 +205,45 @@ dsh plugin --profile web add .
 
 ## 兼容性
 
-**现状（2026-10-30）**：支持 **6 个代次** —— `0.1.2-rc.1 / 0.1.5-rc.3 / 0.1.7-rc.1 / 0.1.7-rc.2 /
-0.2.0-rc.2 / 0.2.1-rc.2`；`0.2.2-alpha.2` 是**预发布线**，已登记进代次表并跑过装配 / 门禁 / 类型 /
-投影四面（`npm run verify:kernels` 与 `scripts/cross-kernel/type-surface.mjs` 全 GREEN），
-但它**不是对 `0.2.2` 正式版的承诺**。`0.1.1-rc.2` 已从支持列表**删除**：它的前端没有
+**现状（2026-11-26 那次复跑）**：支持 **9 个代次** —— `0.1.2-rc.1 / 0.1.5-rc.3 / 0.1.7-rc.1 /
+0.1.7-rc.2 / 0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.2-alpha.2 / 0.2.2-rc.1 / 0.2.2-rc.5`，总体
+**绿 9 / 红 0 / 未判定 0**（明细 `scripts/cross-kernel/out/across-kernels-2026-11-26T09-10-45-659Z.json`，
+逐代读数与踩坑见 `scripts/cross-kernel/FINDINGS.md` §22 / §23）。整条 `0.2.2` 线**仍是预发布**：
+代次表里最新一根是 `0.2.2-rc.5`（真 GUI 面 2026-11-20 补跑，见下表），这**不是对 `0.2.2`
+正式版的承诺**。`engines.dsh` 的上界写成 `<0.2.3-0`，所以 `0.2.2` 正式版一出来准入面自动放行，
+届时只需登记代次并重跑；`0.2.3-alpha.*` **不在支持范围**（未登记，engines 也不放行）。
+`0.1.1-rc.2` 已从支持列表**删除**：它的前端没有
 `remote.settings` 这个服务，而 cordis 对 `inject` 是静态 park（声明了拿不到就整条 fiber 不激活），
 运行时降级做不到 —— 硬约束证据与对照实验在 `scripts/cross-kernel/FINDINGS.md` 顶部与 §20。
 **下文任何提到 `0.1.1-rc.2` 的段落都是历史记录。**
 
-| DSH 内核 | 准入门禁 | 装配 + 投影注册 | 类型面 | UI 面（真 GUI 有截图） |
-|---|---|---|---|---|
-| `0.1.2-rc.1` | ⚪ 该代不导出 evaluator ⇒ **未判定** | ✅ | ✅ | ✅ FINDINGS §13 |
-| `0.1.5-rc.3` | ⚪ 同上 ⇒ **未判定** | ✅ | ✅ | ✅ FINDINGS §13 |
-| `0.1.7-rc.1` | ✅ 仅 peer | ✅ | ✅ | ✅ FINDINGS §13 |
-| `0.1.7-rc.2` | ✅ 仅 peer | ✅ | ✅ | ✅ FINDINGS §8 / §12 |
-| `0.2.0-rc.2` | ✅ 仅 peer | ✅ | ✅ | ✅ FINDINGS §8 |
-| `0.2.1-rc.2` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §8 / §12 |
-| `0.2.2-alpha.2` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ⏳ **未判定**（FINDINGS §20.6，别当绿） |
+| DSH 内核 | 准入门禁 | 装配 + 投影注册 | 类型面 | UI 面（真 GUI 有截图） | 设置面（改键能不能写进去） |
+|---|---|---|---|---|---|
+| `0.1.2-rc.1` | ⚪ 该代不导出 evaluator ⇒ **未判定** | ✅ | ✅ | ✅ FINDINGS §13 | ⚪ 无投影面（键不在该代注册的 schema 里），但写得进、读得回 ⇒ 改键由客户端兜底可用 |
+| `0.1.5-rc.3` | ⚪ 同上 ⇒ **未判定** | ✅ | ✅ | ✅ FINDINGS §13 | ⚪ 同上 |
+| `0.1.7-rc.1` | ✅ 仅 peer | ✅ | ✅ | ✅ FINDINGS §13 | 🟡 投影面已判定（三键都在设置面上），写面本 harness 测不了 |
+| `0.1.7-rc.2` | ✅ 仅 peer | ✅ | ✅ | ✅ FINDINGS §8 / §12 | 🟡 同上 |
+| `0.2.0-rc.2` | ✅ 仅 peer | ✅ | ✅ | ✅ FINDINGS §8 | 🟡 同上 |
+| `0.2.1-rc.2` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §8 / §12 | 🟡 同上 |
+| `0.2.2-alpha.2` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ⏳ **未判定**（FINDINGS §20.6，别当绿） | 🟡 同上 |
+| `0.2.2-rc.1` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ⏳ **未补跑**（登记时只跑四面，见 `generations.mjs` 该条 notes） | 🟡 同上 |
+| `0.2.2-rc.5` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §22.8（`docs/cross-kernel-shots/0.2.2-rc.5-ui-ghost.png`，真宿主 + 真 Chromium 那一帧） | 🟡 同上，写面另有真实例读数（见下） |
 
-三条读数纪律：**未判定 ≠ 绿**（前两代根本没有闸，"装配 GREEN"不证明准入验证过）；
+设置面那一列的 🟡 **不是插件缺陷，是量具的边界**：跨内核回归把插件装成实体副本 + patch 条目，
+而内核的 `settings.write()` 要求 profile 里存在「该命名空间的可配置 bundle 条目」
+（`dsh-settings/lib/index.js:501-504`），这个合成启动里没有 ⇒ 写面在这里**根本测不了**，
+连既有的 `_ops` / `acceptKey` 写也一样。所以总体判定只由**装配面 + 投影面**决定，设置面单列一列。
+写面的真实例读数只有一根：沙箱 web 实例（`0.2.2-rc.5`）把 `localAcceptKey` 改成 `F7` →
+保存 → 硬刷新仍是 `F7`（FINDINGS §23 / PR !186 的 GUI 取证）。
+
+四条读数纪律：**未判定 ≠ 绿**（前两代根本没有闸，"装配 GREEN"不证明准入验证过）；
+**量具测不到 ≠ 通过**（🟡 那一列既不证明改键坏了，也不证明已验证）；
 `peerDependencies` 的逐代枚举 ≠ 内核的匹配口径（见下一节两套口径）；
-UI 面是四面里唯一能回答"用户到底看见没看见"的那一面，也是**最容易被前三面全绿掩盖**的一支。
+UI 面是五面里唯一能回答"用户到底看见没看见"的那一面，也是**最容易被前四面全绿掩盖**的一支。
 
 ### peer 枚举，以及 0.2.0 才开始有的硬门禁
 
-peer 依赖写成 `^0.1.2-rc.1 || ^0.1.5-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.2` 这种**逐代枚举**
+peer 依赖写成 `^0.1.2-rc.1 || ^0.1.5-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.2 || ^0.2.2-alpha.2` 这种**逐代枚举**
 （今天 `package.json` 里那 6 个 `@deepseek-ai/dsh-*` peer，每一条都是这一串），而不是 `>=0.1.2-rc.1`。
 原因分两套口径，**别把它们当同一套**：
 
@@ -224,8 +257,10 @@ peer 依赖写成 `^0.1.2-rc.1 || ^0.1.5-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.2` 这
   `>=0.2.2-alpha.2 <0.2.3-0` 的**全部**（含 `0.2.2-rc.1`）；上面那些在 npm 口径下**全是 false**。
 
 ⇒ **"补枚举项"是安装面的事，不是准入要求**。本仓因此没有为一根 alpha 放宽 peer
-（那等于把未验证的代次写进支持声明）；`0.2.2` 正式版出来时两种口径都自动覆盖，
-届时只需在代次表新增一条并重跑（2026-10-30 实测，FINDINGS §20.4）。
+（那等于把未验证的代次写进支持声明）。这条推论已经在同一 `[major.minor.patch]` 元组的两根 rc 上证过：
+`0.2.2-rc.1` 与 `0.2.2-rc.5` 都**没有**新增 peer 枚举项（两代的 `peerRange` 仍是 `^0.2.2-alpha.2`，
+见 `scripts/cross-kernel/generations.mjs`），只做「登记代次 + 重跑」，九代全绿
+（2026-11-20 / 2026-11-26，FINDINGS §22 / §23）。`0.2.2` 正式版出来时同理。
 
 **`0.2.0` 起这条从「安装期提示」升级为「加载期硬拒绝」**：内核在组装 profile 时逐条用
 `semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 校验 peer
@@ -293,7 +328,7 @@ with dsh 0.2.0-rc.2: peerDependencies {…}
   `.get()`。因此加了一层 `flattenConfig()` 把引用拍平成裸值，上层代码对代次无感；
   它同时认得裸值形态，所以 0.1.5 及更早的代次照样工作。
 - **`provider` / `model` 从 `z.string().min(1)` 改成 `.default('')`**：标进表单后
-  必填会让插件「不填就不能启动」，而留空=继承主请求路由恰恰要求它是可选的。
+  必填会让插件「不填就不能启动」，而留空=跟随部署默认恰恰要求它是可选的。
 
 ### 其它跨代取舍
 
@@ -320,18 +355,24 @@ with dsh 0.2.0-rc.2: peerDependencies {…}
 ## 开发
 
 ```
-src/index.ts         host 入口：turn/end(completed) → 有界生成建议；Config（策略 + volatile 可编辑项）
-src/coldstart.ts     冷启动语义（纯函数）：日志取环种子、回合语义校验、建议追踪
-src/generate.ts      转录提取 → 脱敏 → ctx.llm.stream → 净化；flattenConfig 拍平 volatile 引用
-src/transcript.ts    转录纯逻辑：字符 + UTF-8 字节双预算裁剪（纯函数，可单测）
-src/sanitize.ts      脱敏 / 净化 / 语义过滤 / 截断（纯函数）
-src/settings.ts      _push（建议格）/ _hot（热度格）/ _ops 载荷形状 + effectiveConfig
-src/hotness.ts       跨会话热度表（增量去重、最小堆淘汰、内存上界、固定/管理 API）
-src/hotness-store.ts 热度持久化（storageDomain 域、回合边界合并落盘、重启恢复合并、管理 ops 应用）
-src/projection.ts    suggestGhost 投影 last-wins fold
-src/client/          幽灵渲染、历史匹配、逐词切分、快捷键、设置卡片；
-                    settings-scope.ts 是卡片 scope 最小面，index.ts 的 remoteSettingsScope() 适配
-scripts/             冒烟测试与会话日志回放
+宿主侧 src/*.ts（25 个模块）。每个文件开头都有一段自己的职责注释，这里只分层，不逐条重抄：
+  入口与配置   index.ts：turn/end(completed) → 有界生成；Config 的 39 个 .volatile() 项投影成设置卡 6 个分区
+  生成链       generate.ts（转录 → 脱敏 → routeOf 选路 → llm.stream → 净化，flattenConfig 拍平 volatile 引用）、
+               transcript.ts、sanitize.ts、inline.ts + completion-gate.ts（停顿续写）、prompt-override.ts、regen.ts、forget.ts
+  状态与通道   settings.ts（_push / _hot / _residual / _ops 载荷形状 + effectiveConfig）、deferred-writes.ts、live-settings.ts、
+               hotness.ts + hotness-store.ts + hotness-domain-pool.ts、coldstart.ts、domain.ts、projection.ts
+  路由与留痕   model-catalog.ts（卡片两个下拉框的数据源）、stream.ts + stream-service.ts、
+               trace.ts + trace-gate.ts + fault-signature.ts、text-match.ts
+
+客户端 src/client/（25 个模块，判据尽量抽成纯函数以便离线断言）：
+  index.ts 渲染幽灵（remoteSettingsScope() 适配 settings-scope.ts 的 scope 最小面）；
+  keyspec.ts 是键位仲裁表（ownerOfKey / KEY_TABLES / bindingConflicts），accept-key / accept-guard / accept-source /
+  yield-key 判采纳，overlay-geometry 与 completion-align 判几何与对齐，history 与 chunk 判打分与逐词切分，
+  ghost-lang 判界面语言，inline-arm-policy 是续写 armed 状态机，stream-ghost 与 pending-* 管逐帧上屏与在途指示，
+  ops-envelope / ops-write-queue / settings-result 走 client→host 反向通道，failure-note 是一次性失败提示，
+  settings-card.tsx + styles.ts + useGhostT.ts 是那张卡片、它的样式与双语文案（键位表、已忽略列表、热度管理都在卡片里）
+
+测试 scripts/：冒烟与会话日志回放；cross-kernel/generations.mjs 是代次清单的唯一事实来源
 ```
 
 ### 改双向 settings 通道前必读
@@ -481,7 +522,7 @@ pnpm run sandbox:check    # 只合成校验；sandbox:deploy <dir> 只装构建
   （隔离实例实测：客户端还没连上就消费了一条遗留 `complete`）。详见上方冷启动一节与 issue #22
 - 重启后历史补全与上一轮建议立即可用（判据是语义而非重启时机）；但**新回合**的建议仍需等该回合跑完才能生成——这是「预测下一条」的固有代价，不是启动延迟
 - 热度管理面板显示并过滤的是推送的 top-K 快照（默认 50 条，「共 N 条」展示全量）；更大范围的主机侧搜索未做
-- 删除只清当前统计——再次输入同文本会重新计入；「固定」才是不被淘汰的语义
+- 删除只清当前统计——再次输入同文本会重新计入；「固定」才是不被淘汰的语义。要「这句话永远别再出现」用的是幽灵上的 `forgetKey`（见上表「别再补这句」），与热度面板里那行「删除」不是一件事
 - LLM 建议只覆盖当前会话；把其他会话文本并作候选需开启「跨会话搜索」
 - 每个完成回合都会调一次建议模型（与输入框是否有内容无关），不需要时可在设置里关闭省 token
 
