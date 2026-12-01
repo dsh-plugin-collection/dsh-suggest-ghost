@@ -14,19 +14,19 @@
 
 ## What it is
 
-A pure plugin mount (host listens to turn events + client-side DOM overlay) — no changes to any DSH core code. Three modes switch automatically:
+A pure plugin mount - no changes to any DSH core code. Three modes switch on the state of the draft:
 
-- **LLM next-suggestion** (empty draft): after every completed turn, the last round of conversation is sanitized and sent to the suggestion model (by default it uses the host's deployment default route, no extra config; see [Which route the auxiliary calls use](#which-route-the-auxiliary-calls-use)) to produce "the sentence you are most likely to type next" — the same experience as Claude Code. With the long-session summary on (it is, by default), early goals and preferences survive transcript trimming, so suggestion quality does not decay with session length.
-- **History prefix completion** (non-empty draft): zsh-autosuggestions style — finds prefix-matching entries in conversation history, scores by recency first, with in-session frequency and cross-session hotness as secondary signals, and renders the remaining part in gray. Full/half-width punctuation, whitespace, and case differences do not affect matching. Immediate, no network.
-- **Pause completion** (non-empty draft): once typing pauses for `inlineDelayMs` (default 100ms) a completion request goes out and the rest of the sentence appears as ghost text at the caret; Tab accepts the whole thing, `→` accepts word by word. **Latency expectation**: `inlineDelayMs` only decides *when the request is sent*; the model itself measured **1.1-17s** (42 generations in the real environment on 2026-10-20: fastest 1100ms, median 4900ms, slowest 16986ms), so waiting a moment after pausing usually shows nothing yet. Typing again aborts the in-flight request and restarts it - and a completion that already arrived is still shown per the alignment rule, not dropped; every such outcome is visible in the host log (`completion-preempted` / `completion-aborted` / `completion-timeout`).
+- **LLM next-suggestion** (empty draft): after every completed turn, the last round of conversation is sanitized and sent to the suggestion model to produce "the sentence you are most likely to type next". With the long-session summary on (it is, by default), early goals and preferences survive transcript trimming.
+- **History prefix completion** (non-empty draft): zsh-autosuggestions style - finds prefix-matching entries in conversation history, scores by recency first, with in-session frequency and cross-session hotness as secondary signals, and renders the remaining part in gray. Full/half-width punctuation, whitespace and case differences do not affect matching. Immediate, no network.
+- **Pause completion** (non-empty draft): once typing pauses for `inlineDelayMs` (default 100ms) a completion request goes out and the rest of the sentence appears as ghost text at the caret; Tab accepts the whole thing, `→` accepts word by word. **Waiting expectation**: the pause only decides *when the request is sent*; the model itself takes 1-17s, so waiting right after a pause usually shows nothing yet. Typing again aborts the in-flight request and restarts it, while a completion that already arrived is still shown rather than dropped.
 
-Ghost text is rendered as a DOM overlay approximation (follows the input's font and scroll), not depending on the official `setGhost` input capability, so it gives the full experience on the oldest supported generation, `0.1.2-rc.1`; keystrokes are not intercepted during IME composition.
+Ghost text is a DOM overlay that follows the input's font and scroll, with no dependency on the host's `setGhost` capability, so the experience is the same down to the oldest supported generation. Keystrokes are not intercepted during IME composition.
 
 ## Preview
 
 ![Live demo: type character by character, ghost appears, Tab to accept](docs/demo.gif)
 
-**① History prefix completion** (non-empty draft) — the draft reads 用一句话 and the ghost paints the rest of that historical message, 说明什么是递归:
+**① History prefix completion** (non-empty draft) - the draft reads 用一句话 and the ghost paints the rest of that historical message, 说明什么是递归:
 
 ![History prefix completion screenshot](docs/mode-history-real.png)
 
@@ -34,11 +34,11 @@ Ghost text is rendered as a DOM overlay approximation (follows the input's font 
 
 ![LLM next-suggestion screenshot](docs/mode-llm-real.png)
 
-Dark text = what you typed; gray = ghost suggestion. **Tab** accepts the whole suggestion, **→** accepts word by word. Ghost text follows the input's font and scroll rendering — it never overlaps or steals focus; if you don't like it, just ignore it and keep typing and it disappears — zero cost.
+Dark text = what you typed; gray = ghost suggestion. **Tab** accepts the whole suggestion, **→** accepts word by word. Ignore it and keep typing and it disappears.
 
 ## Installation
 
-**From npm (recommended — prebuilt, no approval needed):**
+**From npm (recommended, prebuilt):**
 
 ```bash
 dsh plugin --profile web add dsh-suggest-ghost
@@ -58,136 +58,95 @@ cd dsh-suggest-ghost && pnpm install && pnpm run build
 dsh plugin --profile web add .
 ```
 
-After installing, restart dsh web and hard-refresh the page with Ctrl+Shift+R. Works out of the box with no configuration required.
+Restart dsh web and hard-refresh the page with Ctrl+Shift+R. Works out of the box with no configuration.
+
+> Changing the code? `src/` is source, `lib/` is the build output that a rebuild overwrites - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Configuration
 
-All settings live in the **Suggest ghost** card in Settings → Plugins and take effect immediately after saving:
-card copy (field labels/hints, buttons, badges) follows the host DSH UI language. This plugin ships **Chinese and English** copy only; the host's other UI languages (Japanese, Spanish, French, German, Russian, Portuguese) **resolve to English** — the same direction the host itself declares for those locales via `fallback: "en"`, so a Japanese interface never gets handed a Chinese card. Hosts without a locale service still fall back to Chinese. Updates in real time when the language is switched in Settings, without a refresh.
+Everything lives in the **Suggest ghost** card under Settings -> Plugins and takes effect on save. Card copy follows the host DSH interface language (Chinese and English are shipped; other host languages resolve to English).
 
 | Group | Fields |
 |---|---|
-| LLM next-suggestion | enable toggle, input byte cap, max output tokens, max suggestion chars, reference turns, transcript char budget, long-session summary (toggle + char budget), timeout (ms), provider / model route (**both empty = follow the deployment default**), **allow inheriting the session route `inheritSessionRoute` (off by default)**, **streaming `streamingDelivery` (off by default)**, **suggestion reasoning effort `suggestionReasoningEffort` (empty by default = not sent)**, **suggestion prompt `suggestionPrompt` (empty by default = built-in template)** |
-| History prefix completion | enable toggle, cross-session search, max history entries (0 = unlimited), min input chars (history). All six key actions live under Shortcuts |
-| Pause completion | enable toggle, pause duration (default 100ms), min input chars (pause), completion length cap, **completion context cap `completionContextChars` (default 2000)**, **completion reasoning effort `completionReasoningEffort` (empty by default = not sent)**, **completion prompt `completionPrompt` (empty by default = built-in template)** |
-| Shortcuts | **all six actions are rebindable**: `acceptKey` (accept the next suggestion), `localAcceptKey` (accept history / pause completion, Tab by default), `wordAcceptKey` (word-by-word accept, `→` by default), `regenKey` (another suggestion, `Alt+G` by default), `dismissKey` (hide the ghost, `Esc` by default; **empty = give the action up**), `forgetKey` (**never suggest this line again**, `Alt+X` by default; see below), plus two action switches that live on their own rows; the hint-line switch sits under Appearance. |
-| Reading the table | One row per action, grouped by **which arbitration table owns it** (next suggestion / history · pause completion / all forms). The grouping is projected from `KEY_TABLES`, the same data the conflict check reads — it is not a layout choice. The status on the right (`off` / `not bound` / `shared key`) is also computed from that table, so the UI cannot promise a key that does nothing; a `shared key` row names the winner, as `ownerOfKey` decides it rather than as fixed copy. The real render of that table is the second screenshot at the end of this section. |
-| Forget a line | With a ghost on screen, press `Alt+X` and that line leaves the candidate pool for good: it stops being completed and stops counting toward hotness (**retyping it does not bring it back**), and it is removed from Hotness management. Restore entries one by one — or all at once — from the Ignored list in the same section |
-| Appearance | **key hint `showKeyHint` (off by default)**: while a suggestion is shown, one line above the input lists the live keys, following every change you make under Shortcuts; **glow around the input box `boxGlowEnabled`** and **pulse the text cursor `caretGlowEnabled`** (both off by default, experimental): two independent "is it still generating" indicators — switching both on simply stacks them |
-| Language settings | **suggestion language `languageMode` (`Auto` by default)**, or pin it to Simplified Chinese / Traditional Chinese / English / 日本語 / 한국어 / Русский / Français / Deutsch / Español; in Auto the language is judged from what you typed, with the interface language as a prior, whose weight is **`uiLocaleWeight` (default 100, the card labels the range 0-500)** — higher leans harder toward the interface language, `0` ignores the interface completely. This item governs the language of the ghost text, not of the card copy (see the top of this section). One edge worth knowing: a session with **no evidence at all** (the first turn of a new conversation, no user message to judge from) takes the interface-language prior directly, and setting the weight to 0 does **not** pull that branch back to English — the weight says how much the prior counts *when there is* evidence, and there is nothing to compare against. If you read the interface in Chinese but write prompts in English, expect the first completion in Chinese; from the second turn real evidence can override it, and pinning `languageMode` is the way to fix it |
-| Hotness management | frequent cross-session phrases list: pin (exempt from eviction, always leads candidates), delete, manual add (pinned by default), clear all — takes effect immediately, no save needed |
-
-The table above follows the card's own section order (LLM next-suggestion -> History prefix completion -> Pause completion -> Shortcuts -> Appearance -> Language settings -> Hotness management); the "Reading the table" and "Forget a line" rows explain the Shortcuts section, they are not separate sections.
-
-**Why the effort defaults to empty**: `reasoningEffort` is declared **per provider and per model**, it is not a global switch. 9 of the 18 models in this profile declare no `reasoningEfforts` at all (efficient / fast / lite, …), and sending any effort to those is rejected by the adapter **before the request goes out** (`UNSUPPORTED_REASONING_EFFORT`, measured 0-20ms). So an empty string means the plugin does not write the key and the route keeps its own default. An effort the model does not declare still does not cost you the suggestion: the host retries once without it and logs `effort_rejected=1`. Do not use it as a "thinking off" switch either — only routes that explicitly declare `off` / `none` accept those values (qfmodel rejects even `off`; its profile declares low/medium/xhigh).
-
-> How much time an effort saves depends on the model: measured in one sandbox, `qfmodel` took 1468ms by default and 828ms with `low` (≈1.8x), while `efficient` takes 6238ms by default. **Switching the model is the bigger lever (≈4x).** First-delta latency, delta counts and the requested effort are now on the trace lines (`suggestion generated …` / `completion generated …`, carrying `first_text_delta_ms` / `first_reasoning_delta_ms` / `outcome=empty|filtered`).
-
-You can also override by id in cordis.patch.yml (as initial values for the above). **The card itself is the authoritative list of all 39 items and their defaults**, so it is not copied here; only the items whose behaviour you cannot guess from the name are listed:
-
-```yaml
-- id: suggest-ghost
-  config:
-    provider: ""               # filled only together with model; one of the two = half-configured => it errors, it does not degrade
-    model: ""                  # both empty = the deployment default, not this session (see "Which route the auxiliary calls use")
-    inheritSessionRoute: false # on = follow this session last request route
-    completionContextChars: 2000  # the smaller of this and maxTranscriptChars wins, and it applies to completions only
-    dismissKey: "Escape"       # an empty string is a legal value = give the action up (same for forgetKey), so do not write null
-    forgetKey: "Alt+X"
-    wordAcceptKey: Right       # the display name Right = the bare arrow key
-    suggestionPrompt: ""       # empty = built-in template; whitespace-only counts as empty (see "Custom prompts")
-    completionPrompt: ""
-    suggestionReasoningEffort: ""  # empty = not sent = the route own default; efforts are declared per provider, per model
-    completionReasoningEffort: ""
-    languageMode: auto         # auto, or pin one (zh / zh-TW / en / ja / ko / ru / fr / de / es)
-    uiLocaleWeight: 100        # applies in auto mode only
-```
-
-What is written above is the factory default (the `.default()` of each field in `src/index.ts`), so copying it into a patch changes nothing; edit the values to change behaviour.
-
-### How much history a continuation reads (two caps)
-
-The pause-completion path reads the **smaller** of:
-
-- *Transcript character budget* (`maxTranscriptChars`, default 12000) — shared by both generation paths;
-- *Completion context cap* (`completionContextChars`, default 2000) — an extra ceiling on completions only.
-
-Why completions need their own cap: they run on the path where **you are waiting** (they fire after a
-100 ms pause by default), and a longer context means a slower first chunk — so this cap belongs to the
-same family of latency guards as the completion reasoning effort.
-
-The cap always existed; it was just a constant buried in the code. The consequence: raising the
-transcript budget to 50000 left the history a continuation reads **unchanged** (measured: 12000 /
-50000 / 200000 all yielded roughly 3 messages), and nothing in the UI explained why. It is now a
-visible default — raise it if you want more context; larger is more accurate but slower. Zero or
-negative values are rejected, since they would leave the continuation with no context at all and it
-would only echo your draft.
-
-The default of 2000 keeps behaviour byte-for-byte identical to before.
+| LLM next-suggestion | enable toggle, input byte cap, max output tokens, max suggestion chars, reference turns, transcript char budget, long-session summary (toggle + char budget), timeout (ms), provider / model route, allow inheriting the session route `inheritSessionRoute` (off by default), streaming `streamingDelivery` (off by default), suggestion reasoning effort `suggestionReasoningEffort` (empty by default = not sent), suggestion prompt `suggestionPrompt` (empty by default = built-in template) |
+| History prefix completion | enable toggle, cross-session search, max history entries (0 = unlimited), min input chars |
+| Pause completion | enable toggle, pause duration (default 100ms), min input chars, completion length cap, completion context cap `completionContextChars` (default 2000), completion reasoning effort `completionReasoningEffort` (empty by default = not sent), completion prompt `completionPrompt` (empty by default = built-in template) |
+| Shortcuts | all six actions are rebindable: `acceptKey` (accept the next suggestion), `localAcceptKey` (accept history / pause completion, Tab by default), `wordAcceptKey` (word-by-word accept, `→` by default), `regenKey` (another suggestion, `Alt+G` by default), `dismissKey` (hide the ghost, `Esc` by default; empty = give that action up), `forgetKey` (never suggest this line again, `Alt+X` by default). The word-by-word and regenerate switches live on their own action rows |
+| Reading the table | One row per action, grouped by where it takes effect: next suggestion (empty draft) / history and pause completion (while typing) / all forms. The status on the right (`off` / `not bound` / `shared key`) is computed from the current bindings, so the UI never promises a key that does nothing; a `shared key` row names the winner for that moment |
+| Forget a line | With a ghost on screen, press `Alt+X` and that line leaves the candidate pool for good: it stops being completed, stops counting toward hotness (retyping it does not bring it back), and is removed from Hotness management. Restore entries one by one, or all at once, from the Ignored list in the same section |
+| Appearance | key hint `showKeyHint` (off by default): while a suggestion is shown, one line above the input lists the live keys, following every change you make under Shortcuts; glow around the input box `boxGlowEnabled` and pulse the text cursor `caretGlowEnabled` (both off by default, experimental): two independent "is it still generating" indicators that simply stack when both are on |
+| Language settings | suggestion language `languageMode` (`Auto` by default, or pin it to Simplified Chinese / Traditional Chinese / English / 日本語 / 한국어 / Русский / Français / Deutsch / Español); UI language weight `uiLocaleWeight` (default 100, range 0-500): applies in Auto mode only - higher leans harder toward the interface language, `0` ignores the interface completely. This governs the language of the ghost text, not of the card copy |
+| Hotness management | frequent cross-session phrases: pin (exempt from eviction, always leads candidates), delete, manual add (pinned by default), clear all - takes effect immediately, no save needed |
 
 ### Which route the auxiliary calls use
 
-`routeOf()` in `src/generate.ts` decides which model route the suggestion and completion calls take.
-Four rules, and **only the third one is "follow the session"**:
+Three cases for the suggestion and completion calls:
 
-1. `provider` **and** `model` both filled ⇒ use that pair.
-2. Only one of them filled ⇒ **error**, no silent fallback. Half a configuration means somebody meant
-   to pin a route and stopped short; guessing which half they wanted is always wrong.
-3. Both empty and `inheritSessionRoute: true` ⇒ try **the route this session's last request used**,
-   fall back to the deployment default, and error if neither exists (the message names both ways out).
-4. Both empty and inheritance off (**the default**) ⇒ use the host's deployment default
-   (`agentDefaultModel`).
+1. `provider` **and** `model` both filled - use that pair. Filling only one errors out rather than degrading silently.
+2. Both empty with "allow inheriting the session route" on - follow the route this session's last request used.
+3. Both empty with inheritance off (**the default**) - use the host's deployment default model.
 
-**Why inheritance is off by default**: with it on, the moment the main session switches to a broken
-route (401, quota spent), suggestions and pause completions **drift along with it** and go quiet
-everywhere, which the interface does not show. The cost is that the intuition "the auxiliary calls
-follow the main session" no longer holds: if you want that, turn the switch on or pin the pair yourself.
+Inheritance is off by default because following the main session lets a broken route there (401, quota spent) take suggestions and completions down with it. Turn the switch on if you want them to share the main session's model. The two dropdowns list what the host's model catalog knows; a route missing from them cannot be selected.
 
-In the card, provider / model are **dropdowns** fed by the host's model catalog
-(`src/model-catalog.ts`); they fall back to free text only when that catalog cannot be read. Pick both
-or neither.
+### How much history a continuation reads
+
+A completion reads the **smaller** of the two: the transcript char budget (default 12000) and the completion context cap (default 2000).
+
+That separate 2000 cap is deliberate: completions run on the path where you are waiting, and a longer context means a slower first chunk. Raise it if you want more context - more accurate, but slower. Zero or negative is rejected.
 
 ### Custom prompts
 
-Both generation paths expose their system prompt in the settings card —
-**Suggestion prompt** (`suggestionPrompt`) and **Completion prompt** (`completionPrompt`),
-one multi-line box each, up to 6000 characters.
+Both system prompts can be edited in the card: `suggestionPrompt` (next suggestion) and `completionPrompt` (pause completion), each a textarea, template capped at 6000 characters.
 
-- **Empty means the built-in template, byte for byte.** Both keys default to empty, so leaving
-  them alone changes nothing about today's behaviour. Whitespace-only counts as empty too: a
-  template of spaces and newlines hands the model a prompt with no instruction at all, which
-  shows up as "it rambles but nothing failed" — harder to diagnose than falling back.
-- **Any text you type becomes the template**, with three placeholders:
+- **Empty means the built-in template** (whitespace-only counts as empty).
+- Anything you type becomes the template, with three placeholders:
 
   | Placeholder | Expands to | Why it is there |
   |---|---|---|
-  | `{{builtin}}` | the whole built-in template | add your own rules **around** the built-in ones without copying a full prompt, and without losing its dozen prohibitions by replacing it wholesale |
-  | `{{language}}` | the output language detected for this turn | the language still comes from the *Suggestion language* setting; a custom prompt does not override it |
-  | `{{maxChars}}` | that path's character cap | the cap stays a setting (`maxSuggestionChars` / completion length cap) instead of getting baked into a copied template |
+  | `{{builtin}}` | the full built-in template | add your own requirements around the built-in rules without copying the whole thing |
+  | `{{language}}` | the output language judged for this turn | the language still comes from the suggestion language setting |
+  | `{{maxChars}}` | that path's char cap | the cap is a setting, not something to hard-code into a copied template |
 
-  An unrecognised `{{xxx}}` is **sent as-is**: silently dropping it would look like it worked,
-  and throwing would fail the whole generation in silence — both are harder to debug than
-  passing it through.
+  An unrecognised `{{xxx}}` is sent to the model as written.
 
-  Example — keep the built-in rules and add one of your own:
+  Example - one more rule after the built-in template:
+
   ```
   {{builtin}}
 
   One more rule: never suggest committing, pushing, or anything else not already asked for.
   ```
 
-- **No restart needed.** The write goes through the kernel's volatile channel; the host marks
-  its live view dirty on `settings/document-updated` and re-reads it before the next generation,
-  so the very next turn uses the new prompt. The trace lines end with `prompt=custom` /
-  `prompt=builtin` to answer "which one did this turn use" — that reading comes from the
-  generation itself, not from re-reading the config when it lands (by then it may be a newer value).
-- The 6000-character cap measures the **template**; what `{{builtin}}` expands to is not counted
-  against it.
-- **Output sanitising and filtering do not loosen** because you wrote your own prompt: the
-  character caps, the single-line rule and the echo filter still apply. A custom prompt changes
-  what the model is asked for, not what it is allowed to output.
+- **No restart needed**: the next turn already uses the new prompt.
+- Output sanitising and filtering do not loosen because you wrote your own prompt: the char cap, single-line rule and echo filter still apply. It changes what you ask the model to say, not what the plugin will accept back.
 
+### Seeding values from cordis.patch.yml
 
+The card is the authoritative list of all fields and defaults; only the items whose behaviour you cannot guess from the name are listed here:
+
+```yaml
+- id: suggest-ghost
+  config:
+    provider: ""               # fill it only together with model; one of the two errors out
+    model: ""                  # both empty = the deployment default, not this session
+    inheritSessionRoute: false # on = follow this session's last request route
+    completionContextChars: 2000  # the smaller of this and maxTranscriptChars wins; completions only
+    dismissKey: "Escape"       # an empty string is a legal value = give that action up (same for forgetKey)
+    forgetKey: "Alt+X"
+    wordAcceptKey: Right       # the display name Right = the bare arrow key
+    suggestionPrompt: ""       # empty = built-in template (whitespace-only counts as empty)
+    completionPrompt: ""
+    suggestionReasoningEffort: ""  # empty = not sent = the route's own default; efforts are declared per provider, per model
+    completionReasoningEffort: ""
+    languageMode: auto         # auto, or pin one (zh / zh-TW / en / ja / ko / ru / fr / de / es)
+    uiLocaleWeight: 100        # applies in auto mode only
+```
+
+### How long generation takes
+
+The waiting expectation for pause completion is in [What it is](#what-it-is) above. The reasoning effort defaults to empty, which means the plugin does not send the key and the route keeps its own default, because efforts are declared **per provider and per model** and sending one the route does not declare gets refused. It is not a "thinking off" switch either: only routes that explicitly declare `off` / `none` accept those values.
+
+Switching models is the bigger lever for latency; tuning the effort is the smaller one.
 
 <div align="center">
   <img src="docs/settings-card.png?v=4" width="640" alt="Top of the settings card: display settings plus the LLM next-suggestion section"/>
@@ -197,93 +156,69 @@ one multi-line box each, up to 6000 characters.
   <img src="docs/settings-keybinds.png?v=1" width="640" alt="Shortcuts is a keybinding table: three groups, six rows, keycaps and switches on the right, Appearance and Language settings below"/>
 </div>
 
-> Both images are the real render of this card on a real host (DSH 0.2.2-rc.1), and the values shown
-> are the factory defaults. The first frame is the top of the card with the LLM next-suggestion
-> section; the second is the Shortcuts keybinding table (three groups, six rows), followed by the
-> Appearance and Language settings sections.
+Both images are the real render of this card on a real host (DSH 0.2.2-rc.1), and the values shown are the factory defaults.
 
 ## Security
 
-- Only the last round of conversation is sent to the suggestion model, with common credentials auto-masked before sending; output is purified and unqualified replies are silently discarded
-- Fully bounded end to end: input bytes / output tokens / timeout capped; re-entry guarded within the same turn, new turns invalidate stale generations, unloading aborts in-flight requests
+- By default the last three turns go to the suggestion model, with common credentials masked before sending; output is purified and unqualified replies are silently discarded.
+- Everything is bounded: input bytes, output tokens and timeout are capped; one generation per turn, a new turn supersedes the old result, and unmounting aborts in-flight requests.
 
-## Compatibility
+## Supported DSH kernels
 
-**Current status (the 2026-11-26 re-run)**: **nine generations are supported** — `0.1.2-rc.1 /
-0.1.5-rc.3 / 0.1.7-rc.1 / 0.1.7-rc.2 / 0.2.0-rc.2 / 0.2.1-rc.2 / 0.2.2-alpha.2 / 0.2.2-rc.1 /
-0.2.2-rc.5`, overall **9 green / 0 red / 0 undetermined** (details:
-`scripts/cross-kernel/out/across-kernels-2026-11-26T09-10-45-659Z.json`; per-generation readings and
-the traps live in `scripts/cross-kernel/FINDINGS.md` §22 / §23). The whole `0.2.2` line is **still a
-prerelease**: the newest registered entry is `0.2.2-rc.5` (its real GUI face was added on 2026-11-20,
-see the table), which is **not a promise about `0.2.2` proper**. `engines.dsh` caps at `<0.2.3-0`, so
-once `0.2.2` ships, admission covers it automatically and all that is left is registering the
-generation and re-running; `0.2.3-alpha.*` is **out of scope** (not registered, and engines refuses it
-too). `0.1.1-rc.2` was **dropped**: its front end has no
-`remote.settings` service, and cordis parks a whole fiber when a declared inject cannot be resolved —
-the hard-constraint evidence and the control experiment live in `scripts/cross-kernel/FINDINGS.md`.
-Everything below that mentions `0.1.1-rc.2` is historical.
+| Kernel generation | Status |
+|---|---|
+| `0.1.2-rc.1` | supported (one visible difference, see below) |
+| `0.1.5-rc.3` | supported |
+| `0.1.7-rc.1` / `0.1.7-rc.2` | supported |
+| `0.2.0-rc.2` / `0.2.1-rc.2` | supported |
+| `0.2.2-alpha.2` / `0.2.2-rc.1` / `0.2.2-rc.5` | supported |
 
-| DSH kernel | admission gate | assembly + projection | type face | UI face (real GUI screenshot) | settings face (can a rebound key be written?) |
-|---|---|---|---|---|---|
-| `0.1.2-rc.1` | ⚪ no evaluator in this generation ⇒ **undetermined** | ✅ | ✅ | ✅ FINDINGS §13 | ⚪ no projected surface (the keys are not in the schema that generation registers), but the write is accepted and reads back ⇒ rebinding works through the client-side fallback |
-| `0.1.5-rc.3` | ⚪ same ⇒ **undetermined** | ✅ | ✅ | ✅ FINDINGS §13 | ⚪ same |
-| `0.1.7-rc.1` | ✅ peers only | ✅ | ✅ | ✅ FINDINGS §13 | 🟡 projection judged (all three keys are on the surface), the write cannot be judged by this harness |
-| `0.1.7-rc.2` | ✅ peers only | ✅ | ✅ | ✅ FINDINGS §8 / §12 | 🟡 same |
-| `0.2.0-rc.2` | ✅ peers only | ✅ | ✅ | ✅ FINDINGS §8 | 🟡 same |
-| `0.2.1-rc.2` | ✅ `engines.dsh` decides alone | ✅ | ✅ | ✅ FINDINGS §8 / §12 | 🟡 same |
-| `0.2.2-alpha.2` | ✅ `engines.dsh` decides alone | ✅ | ✅ | ⏳ **undetermined** (FINDINGS §20.6 — not green) | 🟡 same |
-| `0.2.2-rc.1` | ✅ `engines.dsh` decides alone | ✅ | ✅ | ⏳ **never re-run** (registered on four faces only, see its notes in `generations.mjs`) | 🟡 same |
-| `0.2.2-rc.5` | ✅ `engines.dsh` decides alone | ✅ | ✅ | ✅ FINDINGS §22.8 (`docs/cross-kernel-shots/0.2.2-rc.5-ui-ghost.png`, real host + real Chromium, that actual frame) | 🟡 same, with one real-instance reading (below) |
+Declared in `package.json` as `engines.dsh`: `>=0.1.2-rc.1 <0.2.0-0 || >=0.2.0-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0`; Node needs `^22.19 || >=24`.
 
-The 🟡 in that last column **is a limit of the measuring rig, not a plugin defect**: the cross-kernel
-run installs the plugin as a materialised copy plus a patch entry, while the kernel's
-`settings.write()` requires a configurable bundle entry for that namespace in the profile
-(`dsh-settings/lib/index.js:501-504`), and the synthetic boot has none — so the write face **cannot be
-tested there at all**, not even the pre-existing `_ops` / `acceptKey` writes. That is why the overall
-verdict is decided by the assembly and projection faces alone and the settings face stays its own
-column. The one real-instance reading: in a sandbox web host on `0.2.2-rc.5`, `localAcceptKey` was set
-to `F7`, saved, and was still `F7` after a hard refresh (FINDINGS §23 / the PR !186 GUI evidence).
+Two boundaries:
 
-Four reading rules: **undetermined ≠ green** (the first two generations have no gate at all, so an
-assembly GREEN does not prove admission was verified); **unmeasurable ≠ passed** (the 🟡 column proves
-neither that rebinding is broken nor that it was verified); an enumerated peer list ≠ the kernel's
-matching rule (the two calibres are explained in [docs/cross-kernel-support.en.md](docs/cross-kernel-support.en.md)); and the UI face is the only one of the five that
-answers "did the user actually see it" — it is also the one the other four most easily hide.
+- **`0.1.1-rc.2` is not supported.** Its front end does not provide the settings service this plugin depends on, so it would install and never activate.
+- **`0.2.3-alpha.*` is out of scope** (the `engines.dsh` upper bound is `<0.2.3-0`). Once `0.2.2` ships it falls inside the range automatically.
 
-The two semver calibres, what exactly the 0.1.7 settings migration changed, and how to reproduce a cross-generation run are written up in [docs/cross-kernel-support.en.md](docs/cross-kernel-support.en.md). Per-generation evidence lives in `scripts/cross-kernel/FINDINGS.md`, and the generation list has a single source of truth: `scripts/cross-kernel/generations.mjs`.
+One visible difference:
+
+| Generation | What you see |
+|---|---|
+| `0.1.2` | Turning on "stream suggestion frames" has no effect: the suggestion still appears in one piece, because that generation does not expose the generation start/end edge. Everything else works as described |
+
+The per-cell verification ledger (9 generations x 5 faces, including which faces cannot be judged on this machine) is in [docs/verification.md](docs/verification.md) (Chinese).
 
 ## Known limitations
 
-- The cross-session hotness table is now persisted (host storage domain, lands in `~/.dsh/storages/suggest_ghost_hotness.json`): frequencies survive restarts instead of accumulating from zero. The storage-domain peer is optional, so a host composition without it (a minimal headless one, for instance) degrades to in-memory automatically and clears on restart
-- After a restart, history completion and the previous suggestion are available immediately (the criterion is semantic, not restart timing); a suggestion for a **new** turn still requires that turn to finish — that is inherent to "predict the next prompt", not a startup delay
-- The management panel lists and filters the pushed top-K snapshot (50 entries by default; "N total" shows the full count); host-side search beyond the top-K is not implemented
-- Delete only clears the current tally — typing the same text again re-counts; pin is the "never evicted" semantic. "Make this line go away forever" is the ghost's `forgetKey` (see *Forget a line* above), which is a different action from the Delete button in the hotness panel
-- LLM suggestions cover only the current session; to include text from other sessions as candidates, enable "cross-session search"
-- Every completed turn triggers one suggestion model call (regardless of whether the input box has content); disable it in settings to save tokens if not needed
+- The cross-session hotness table is persisted (`~/.dsh/storages/suggest_ghost_hotness.json`), so frequencies survive a restart. On a host composition without a storage domain (a minimal headless one) it degrades to in-memory and clears on restart.
+- After a restart, history completion and the previous suggestion are available immediately; a suggestion for a **new** turn still requires that turn to finish - that is inherent to predicting the next prompt, not startup latency.
+- The hotness panel shows the pushed top-50 snapshot ("N total" reports the full count); host-side search beyond the top-K is not implemented.
+- Delete in that panel only clears the current tally - typing the same text again re-counts it; pin is the "never evicted" semantic. "Never suggest this line again" is the ghost's `forgetKey` (see [Configuration](#configuration)), a different action from Delete.
+- LLM suggestions cover the current session only; enable "cross-session search" to include text from other sessions as candidates.
+- Every completed turn triggers one suggestion model call, regardless of whether the input box has content. Turn it off in the card to save tokens.
+- A fresh instance started after unmounting the plugin may replay the last leftover payload (it looks like an old suggestion appearing on page load). A refresh clears it and later generations are unaffected.
 
 ## For plugin developers
 
-Three sentences to get started; the detail lives in the docs:
+- Edit `src/`, build `lib/`, commit both. The host loads the working copy the profile symlink resolves to, which is not necessarily the one you are editing: run `node scripts/artifact-freshness.mjs` before you start.
+- To verify host-side changes without a restart, use `pnpm run sandbox` for an isolated instance.
+- Branch, PR and comment conventions are in [docs/gitea-workflow.md](docs/gitea-workflow.md) (Chinese).
 
-- **Edit `src/`, build `lib/`, commit both.** The host loads `lib/`, and the smoke suites import `lib/` too, so re-running them without a rebuild tests the old bytes.
-- The host loads the working copy that the profile symlink resolves to, which is not necessarily the one you are editing. Two read-only checks before you start: `node scripts/artifact-freshness.mjs` and `node scripts/gitignore-check.mjs`.
-- To verify host-side changes without a restart, use `pnpm run sandbox` for an isolated instance; branch, PR and comment conventions are in [docs/gitea-workflow.md](docs/gitea-workflow.md) (Chinese).
-
-There is exactly one outward contract: `EditableFields` in `src/index.ts`, the 39 `.volatile()` items the kernel projects into the settings form. **What an empty value means differs per field** - provider and model must be a pair; an empty `dismissKey` or `forgetKey` is the legal "give that action up"; an empty or whitespace-only prompt means "use the built-in template". See the [Configuration](#configuration) section above.
+The outward contract is `EditableFields` in `src/index.ts`: the 39 `.volatile()` items the kernel projects into the settings form. What an empty value means differs per field - `provider` and `model` must be a pair, an empty `dismissKey` or `forgetKey` means "give that action up", and an empty or whitespace-only prompt means "use the built-in template".
 
 ## Technical documentation
 
-**The full index is [`docs/README.md`](docs/README.md)** (Chinese; the two documents below have English counterparts). The most-used entries:
+**The full index is [`docs/README.md`](docs/README.md)** (Chinese; the first two entries have English counterparts). The most-used entries:
 
 - [The development loop and artifact discipline](docs/development.en.md): module map, which copy the host loads, applying host-side changes without a restart, cold-start semantics
 - [Cross-kernel support: two calibres, the settings migration, how to reproduce it](docs/cross-kernel-support.en.md)
+- [Per-cell verification ledger](docs/verification.md) (Chinese)
 - [Kernel settings-channel pitfalls](docs/internals-cordis-settings-pitfalls.md) (Chinese)
 - [Gitea collaboration flow](docs/gitea-workflow.md) (Chinese)
-- [Per-generation verification ledger `scripts/cross-kernel/FINDINGS.md`](scripts/cross-kernel/FINDINGS.md)
 
 ## License
 
-MIT © wujue. The security and generation pipelines are implemented with reference to [dsh-suggest-prompt](https://github.com/studyzy/dsh-suggest-prompt) (MIT).
+MIT (c) wujue. The security and generation pipelines were implemented with reference to [dsh-suggest-prompt](https://github.com/studyzy/dsh-suggest-prompt) (MIT).
 
 
 <div align="center">
