@@ -136,6 +136,17 @@ tea api "/repos/<owner>/<repo>/issues/<编号>/comments?limit=100" \
   ./node_modules/.bin/tsc -p tsconfig.client.json --noEmit | grep -c "error TS"   # 客户端基线数
   ```
 
+  ⚠️ **这条比「不可用」更严重，2026-12-01 实测**：在链接了 `node_modules` 的 worktree 里跑过一次包管理器之后，
+  主仓 `node_modules/@deepseek-ai/*` 的 **19 条符号链接被改写成指向 `wt/<名字>/node_modules/.pnpm/…`**；
+  worktree 一删就成 19 条断链，冒烟当场 `ERR_MODULE_NOT_FOUND`（`lib/generate.js` 找不到
+  `@deepseek-ai/dsh-llm`），而 live 宿主加载的正是这一份副本。
+  根因：`wt/<名字>/node_modules` 是指向主仓 `node_modules` 的软链，pnpm 在 worktree 里解析时把 `.pnpm`
+  建到了软链的**目标**里，再把主仓的链接指回 `wt/...` 这条**路径**——两边看起来各自正常，实际是同一棵树。
+  修复：`pnpm install --offline`（store 还在，只重建链接；本次 `pnpm-lock.yaml` 与 `git status` 均未变化）。
+  预防：**别在链接了 `node_modules` 的 worktree 里跑任何包管理器**（`pnpm install` / `pnpm add` 都不行），
+  只按上面那样直接调二进制。开工前查一遍：
+  `for l in node_modules/@deepseek-ai/*; do [ -e "$l" ] || echo "DANGLING $l"; done`。
+
 - **隔离实例**用 `node scripts/dev-sandbox.mjs --home ~/dsh-sbx-<名字> --rewrite 'port: 3983=port: 41NN'`。
   两条它自带的坑：
   1. **它无参数即创建并启动一个实例**（不是校验脚本）⇒ 批量挑脚本跑之前先排掉非 `*-smoke.mjs`；
