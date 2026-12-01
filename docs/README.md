@@ -35,7 +35,8 @@
 | [pull-ack-investigation.md](./pull-ack-investigation.md) | pull 应答的可对账性：阶梯为什么跑满，以及最小契约改动 |
 | [rewrite-p0-findings.md](./rewrite-p0-findings.md) | rewrite P0 三条核实 |
 | [scaffold-input-face.md](./scaffold-input-face.md) | 起稿输入面：宿主向插件暴露不暴露 cwd / 工作区标识 |
-| [shots/](./shots/) · [cross-kernel-shots/](./cross-kernel-shots/) | 真 GUI 截图证据目录（README 的两张模式配图即从其中两张裁出） |
+| [shots/](./shots/) · [cross-kernel-shots/](./cross-kernel-shots/) | 真 GUI 截图证据目录 |
+| [`../scripts/cross-kernel/gui-round.mjs`](../scripts/cross-kernel/gui-round.mjs) 一类 | 两张模式配图的来路：真宿主 + headless Chrome，按 `[data-composer-card]` 的元素矩形做 CDP 截图（deviceScaleFactor 2），四角是宿主自己的底色，无任何后处理 |
 
 ## 我要给上游提东西，或对外说明开发回路
 
