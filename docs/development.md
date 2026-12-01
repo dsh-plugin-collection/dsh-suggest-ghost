@@ -1,0 +1,168 @@
+# 开发闭环与产物纪律
+
+一句话纪律：**改 `src/`，构建出 `lib/`，两者一起提交**。宿主加载的是 profile 符号链接指向的那一份副本，
+而冒烟测试导入的是 `lib/` ⇒ 不重建就重跑冒烟，测的仍是旧字节码。
+协作流程（分支、PR、评论的正确形式）见 [gitea-workflow.md](./gitea-workflow.md)。
+
+## 模块地图
+
+```
+宿主侧 src/*.ts（25 个模块）。每个文件开头都有一段自己的职责注释，这里只分层，不逐条重抄：
+  入口与配置   index.ts：turn/end(completed) → 有界生成；Config 的 39 个 .volatile() 项投影成设置卡 6 个分区
+  生成链       generate.ts（转录 → 脱敏 → routeOf 选路 → llm.stream → 净化，flattenConfig 拍平 volatile 引用）、
+               transcript.ts、sanitize.ts、inline.ts + completion-gate.ts（停顿续写）、prompt-override.ts、regen.ts、forget.ts
+  状态与通道   settings.ts（_push / _hot / _residual / _ops 载荷形状 + effectiveConfig）、deferred-writes.ts、live-settings.ts、
+               hotness.ts + hotness-store.ts + hotness-domain-pool.ts、coldstart.ts、domain.ts、projection.ts
+  路由与留痕   model-catalog.ts（卡片两个下拉框的数据源）、stream.ts + stream-service.ts、
+               trace.ts + trace-gate.ts + fault-signature.ts、text-match.ts
+
+客户端 src/client/（25 个模块，判据尽量抽成纯函数以便离线断言）：
+  index.ts 渲染幽灵（remoteSettingsScope() 适配 settings-scope.ts 的 scope 最小面）；
+  keyspec.ts 是键位仲裁表（ownerOfKey / KEY_TABLES / bindingConflicts），accept-key / accept-guard / accept-source /
+  yield-key 判采纳，overlay-geometry 与 completion-align 判几何与对齐，history 与 chunk 判打分与逐词切分，
+  ghost-lang 判界面语言，inline-arm-policy 是续写 armed 状态机，stream-ghost 与 pending-* 管逐帧上屏与在途指示，
+  ops-envelope / ops-write-queue / settings-result 走 client→host 反向通道，failure-note 是一次性失败提示，
+  settings-card.tsx + styles.ts + useGhostT.ts 是那张卡片、它的样式与双语文案（键位表、已忽略列表、热度管理都在卡片里）
+
+测试 scripts/：冒烟与会话日志回放；cross-kernel/generations.mjs 是代次清单的唯一事实来源
+```
+
+## 改双向 settings 通道前必读
+
+`_ops` / `_push` / `_hot` / `_residual` 是插件写进 settings 的全部通道（`_push` 与 `_hot`
+是 host→client 的两格，客户端都读；`_residual` 是**宿主自用格**——装「读到过但所属会话始终
+没进店所以判不了」的残留，#56，客户端不读它，所以它不进投影面），
+改过的三个缺陷都长在通道语义上而不是业务逻辑
+上：`mutate()` 的第三个参数是「我读到的 revision」而不是「我要覆盖的版本」，被拒时看起来像
+写成功；zod schema 与 TS 联合类型是两份互不约束的真相，只改一边就静默丢载荷；单槽 last-wins
+快照装不下「只存在一瞬间」的载荷。另外三条更容易反复踩到：`apply(ctx, config)` 捕获的
+volatile 引用会在首次配置写入后冻结，`settings/document-updated` 挂在插件自己的 `ctx` 上
+收不到，以及在它的回调里再发起任何 settings 写入都会被内核拒成 `HMR transactions cannot be
+nested`（ALS 事务沿 `await` 传播，推迟一个 tick 不算逃出）。文档里另有一节讲清留痕为什么只能
+走 stdout：`ctx.logger` 在健康进程里不落任何地方，运行期唯一可见面是 `console.log` 经宿主
+tee 进日志，所以本插件用语义标记 `[dsh-suggest-ghost][ops-trace]` 把留痕与调试噪声分开。
+
+Gitea 协作流程（评论命令的正确形式与回读、分支/PR 约定、`lib/` 与主仓纪律）见
+[gitea-workflow.md](./gitea-workflow.md)。
+
+内核 settings 通道的坑见 [internals-cordis-settings-pitfalls.md](./internals-cordis-settings-pitfalls.md)：
+每条按「症状 → 根因 → 正确用法 → 错误用法」写，附源码行号与 commit，并区分「已修」「待宿主
+验证」「内核契约」「仅本插件经验」四档确定性，文末是改动前后的复查清单。
+
+## 改代码前：哪份副本会被宿主加载
+
+**结论：宿主加载的是 `<profile>/node_modules/dsh-suggest-ghost` 这条符号链接解析到的工作副本，
+不是你正在编辑的那一个。** 本机现状：
+
+```
+~/.dsh/profiles/web/node_modules/dsh-suggest-ghost
+  -> ~/workspace/dsh-plugins/dsh-suggest-ghost
+```
+
+配套事实有两条，都会决定一轮验证算不算白跑：
+
+- 本仓 `lib/` **纳入版本管理**，宿主 `import('dsh-suggest-ghost')` 加载的是 `lib/index.js`
+  （`package.json` 的 `main`）与 `lib/client.js`（`exports["./client"]`）。`src/*.ts` 只是源，
+  改完 `src/` 不重建就请求重启，加载的仍是旧字节码。
+- 仓库可能同时存在多个 git worktree（并行修多个 issue 时必然如此），链接只指向其中一个。
+  在别的副本里改、构建、重启，都不会生效。
+
+开工前跑这两条，都是只读的：
+
+```bash
+node scripts/artifact-freshness.mjs   # lib 是否比 src 旧（2s 容差）；部署链接指向哪个副本
+node scripts/gitignore-check.mjs      # 有没有「已跟踪却被 ignore 覆盖」的目录，fatal 退出码非 0
+```
+
+`gitignore-check` 挡的是一类静默失效：`lib/` 必须入库，所以一条盖住它的规则（`.gitignore` 里的
+`build/`、`lib/`、`src/` 之类，或 `~/.config/git/ignore` 里的全局规则）会让**该目录下新建的文件
+从此不进索引**。文件在盘上、构建照常、`git status` 一片干净，而 `git checkout` 恢复不出它们，
+因为 git 从来不知道它们存在。这条判据本身有个易踩的坑：`git check-ignore` 默认**跳过已跟踪路径**，
+必须加 `--no-index`，否则恰好查不到这种状态。
+
+改动落盘与验证的顺序（本仓多次因为跳过后半程返工）：
+
+1. 在你的 worktree 里改完，跑 `pnpm run test:smoke`（全绿再动下一步）；
+2. `node build.mjs` 重建 `lib/`，把 `src/` 与 `lib/` **一起提交**；
+3. `node scripts/artifact-freshness.mjs` 确认产物不陈旧、且指向的副本就是你要宿主加载的那份；
+4. 再请求重启。未提交的改动不要拿去验证：并发会话或其他工具对工作区的写入是不可预期的，
+   提交过的内容才追得回来。
+
+## 宿主层改动怎么不重启就生效
+
+改 `src/index.ts` → `node build.mjs` 之后，**默认配置下要重启宿主才生效**，但这是
+profile 配置的结果，不是平台限制。DSH 自带插件热重载（`@deepseek-ai/dsh-hmr`），本 profile
+没开它的源码监听：合成配置里那个条目是 `config: { root: [] }`，而它的 README 写明
+`root` 为 `[]` 时「只保留 explicit configuration watches」，即只监听 profile 的配置文件。
+
+第二层原因更容易踩：默认 `ignored` 是
+`["**/node_modules", "**/.*", "cache", "data"]`，而开发期的本插件是以
+`link:` 形式挂在 `profiles/web/node_modules/dsh-suggest-ghost` 下的。所以**即便把 `root`
+配成 `["."]`，默认 ignore 规则也照样把它排除在监听之外**。
+
+要开监听，在 profile 的 `cordis.patch.yml` 末尾加一段（`root` 收窄到本插件产物目录，
+别让 chokidar 去遍历整个 node_modules）：
+
+```yaml
+- id: hmr
+  disabled: false
+  config:
+    root:
+      - node_modules/dsh-suggest-ghost/lib
+    ignored: []
+    debounce: 100
+```
+
+这段的合法性可以先不启动就验：`dsh --profile web --patch <这个文件> --dump-config`，
+对照 `id: hmr` 是否带上这三项、其余条目行数不变。
+
+开起来之后的判据就在日志里，不用猜：本插件每次挂载都打一行
+
+```
+[dsh-suggest-ghost][ops-trace] apply called; artifact mtime=<那份 lib/index.js 的 mtime>
+```
+
+`touch lib/index.js` 后再看这一行：mtime 变了就说明热重载把新构建换进来了；mtime 不变
+就说明还在旧字节码上，此时无论验证结果如何都不作数（这正是 issue #20 那类白跑一轮）。
+客户端侧不需要宿主重启：browser 侧有独立的模块加载机制，刷新页面即可。
+
+不想手工做这些就用 `pnpm run sandbox`（`scripts/dev-sandbox.mjs`）：独立 `DSH_HOME`、独立插件产物副本、
+自动避开被占用的端口、剥掉会重放的遗留载荷，并把该 grep 的留痕串打印出来。脚本本体不含任何插件专有
+知识，本仓专有的值放在 `package.json` 的 `sandbox` 字段（`entry` / `rewrites` / `disable` / `greps`）。
+
+> 限制：`hmr/change` 的重载走内核的 `runExclusive` 事务，因此**重载期间**插件在事件回调里
+> 发起的 settings 写入同样会被拒（`docs/internals-cordis-settings-pitfalls.md` 陷阱 1.5）。
+> 重载后第一次 `_ops` 清空失败属预期，不代表改动没生效，判据是 `apply called` 那行的 mtime。
+
+## 冷启动语义（重启后为何立即可用）
+
+重启后「没有数据」并非真的没数据：**历史在会话日志里，建议由 host 按语义校验后重推**。
+所谓冷启动问题，本质是判据选错了——旧实现用「时间」（重启即作废、事件到达才播种）当判据，
+于是留下两个空窗。现在统一改为**语义**判据：
+
+- **历史环**是会话日志的缓存：pull 到达时未命中就从日志现算（`ringFor`），不存在「播种时机」，
+  也就没有「pull 抢在首个事件之前 → 回空」的竞态。会话活跃期间由 `session/event` 增量维护。
+- **建议**是否可用，取决于它对应的回合是否仍是该会话的最后一个已完成回合（`suggestionIsCurrent`）。
+  host 每次组装状态都经这道校验：有效则原样恢复（打开页面即见上一轮建议，不等新回合）；
+  可判定为陈旧则清场。
+- 三条推送路径（pull 应答 / 回合结束 / 热度恢复补推）共用同一份状态组装（`statePushOf`），
+  不再各写各的；client 侧 pull 统一在会话绑定成功处发起，冷启动、切会话、会话晚就绪三合一。
+- 热度表恢复完成后（`whenReady`）补推一次完整快照，关掉「恢复窗口内推送了不完整频次」的窗口。
+
+> 与 0.1.5 的差别：那时 `_push` 落 `settings.yaml`，重启后可回读盘上残留的上一条建议。
+> `0.1.7+` 之后**别把"volatile 字段不落盘"当成保证**：本插件的 `_ops` / `_push` 实测就写在
+> profile 文档里（`cordis.patch.yml` 中能看到 `_ops: '{"rev":…}'`、`_push: '{"rev":…}'` 两行），
+> 而"消费后清空 `_ops`"在事件回调里会被内核按 nested transaction 拒掉，所以载荷会长期留在盘上。
+> 直接后果是**新实例一启动就重放上一进程遗留的 op**（隔离实例实测：客户端还没连上就消费了一条
+> `complete`）。历史前缀补全与热度面板照常可用——它们走会话日志与 storage 域。
+> 注意区分：用户的**设置值**同样在 profile 文档里、照常迁移（见「已知取舍与限制」）。
+
+```bash
+pnpm run build       # tsc 编译 host + esbuild 打包 client → lib/
+pnpm run test:smoke  # 纯函数冒烟测试（含热度持久化语义、冷启动语义）
+pnpm run test:e2e    # 真实栈端到端：热度落盘→重启恢复；冷启动重启对账/pull 应答
+pnpm run replay      # 用真实会话日志回放补全管线
+pnpm run sandbox     # 起一个隔离的 DSH 第二实例（不重启，且不碰 live 要加载的产物）
+pnpm run sandbox:check    # 只合成校验；sandbox:deploy <dir> 只装构建
+```
+
