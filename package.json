@@ -37,6 +37,7 @@
     "docs/mode-history-real.png",
     "docs/mode-llm-real.png",
     "docs/settings-card.png",
+    "docs/settings-keybinds.png",
     "docs/gitea-workflow.md",
     "docs/internals-cordis-settings-pitfalls.md",
     "docs/issue-draft-overlay-mount.md",
@@ -60,7 +61,11 @@
     },
     {
       "src": "./docs/settings-card.png",
-      "label": "设置卡片（section 分组 + 热度管理）"
+      "label": "设置卡片：LLM 下一条建议分区"
+    },
+    {
+      "src": "./docs/settings-keybinds.png",
+      "label": "键位分区：一张快捷键表（三组六行）"
     }
   ],
   "engines": {
