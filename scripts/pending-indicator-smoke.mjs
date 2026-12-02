@@ -165,7 +165,8 @@ run('熄灯挂在 settle 里与 pending.delete 同一处，而不是某个具体
   assert.ok(settleEnd > settleStart, 'settle 之后找不到 const bound');
   const settleBody = gate.slice(settleStart, settleEnd);
   const delAt = settleBody.indexOf('pending.delete(sessionId)');
-  const settleAt = settleBody.indexOf('deps.onSettle?.()');
+  // #174 之后 onSettle 带一个入参（收口理由 + 报错摘要）；这条测的是**位置**，不是括号里有没有参数。
+  const settleAt = settleBody.indexOf('deps.onSettle?.(');
   assert.ok(delAt > 0, 'settle 里找不到 pending.delete');
   assert.ok(settleAt > delAt, 'onSettle 没有紧跟在 pending.delete 之后：那意味着它可能挂在某条出口上');
   // 两者必须在同一个 if (ownsSlot) 块里：槽被别人接管时不该由本次熄灯。
@@ -176,7 +177,11 @@ run('熄灯挂在 settle 里与 pending.delete 同一处，而不是某个具体
 });
 
 run('宿主把 onSettle 接到「推一次状态」上', () => {
-  assert.match(host, /onSettle:\s*\(\)\s*=>\s*\{\s*pushToClient\(statePushOf\(sessionId\)\);?\s*\}/,
+  // 语义：onSettle 必须**推一次状态**（`statePushOf`），而不是拼一份自己的载荷。
+  // 入参从 `()` 变成 `(info)` 是 #174 的事，不该让这条跟着红；但少了这次推送就是熄灯不推。
+  const wireAt = host.indexOf('onSettle: (info)');
+  assert.ok(wireAt > 0, 'onSettle 的接线形态变了（既不是 () 也不是 (info)？判据要跟着改）');
+  assert.match(host.slice(wireAt, wireAt + 900), /pushToClient\(statePushOf\(sessionId\)\)/,
     'onSettle 没有接线到 pushToClient(statePushOf(...))：熄灯不会推出去，客户端永远收不到');
 });
 

@@ -79,6 +79,17 @@ export const FAILURE_NOTE_TEXT: Readonly<Record<string, { readonly zh: string; r
     zh: '建议生成失败：配置不完整',
     en: 'Suggestion failed: incomplete configuration',
   },
+  // Gitea #174：续写失败的文案必须说「续写」。
+  // 复用建议那几行会把「停顿后没接出下半句」显示成「建议生成失败」——
+  // 用户会去查建议链路，而坏的是续写。理由标签与文案一一对应，不分错桶是前提。
+  'completion-timeout': {
+    zh: '续写没出来：等待超时',
+    en: 'Continuation did not arrive: timed out',
+  },
+  'completion-failed': {
+    zh: '续写生成失败（详见控制台留痕）',
+    en: 'Continuation failed (see console trace)',
+  },
   other: {
     zh: '建议生成失败（详见控制台留痕）',
     en: 'Suggestion failed (see console trace)',

@@ -47,6 +47,7 @@ import {
   decideInflightPreemption,
   startBoundedCompletion,
 } from '../src/completion-gate.ts';
+import * as gateNs from '../src/completion-gate.ts';
 import { faultSignature } from '../src/fault-signature.ts';
 
 let cases = 0;
@@ -321,6 +322,31 @@ run('上界按真宿主实测分布取值，不是按快样本的算术', () => 
     COMPLETION_DEADLINE_MS <= 45_000,
     `上界 ${COMPLETION_DEADLINE_MS}ms 太久：那之后到达的续写对着的早就不是这份草稿了`,
   );
+});
+
+run('★ Gitea #174：续写失败/超时必须把摘要交给 onSettle（过去只有 traceFault，客户端拿不到输入源）', () => {
+  const mod = gateNs;
+  assert.ok(typeof mod.completionFailureSummary === 'function',
+    'completion-gate 必须导出一个纯函数把收口折成载荷摘要（否则 index.ts 里会拼出第二份形状）');
+  assert.equal(mod.completionFailureSummary({ reason: 'failed', errorText: 'HTTP 400 bad request' }),
+    'completion failed: HTTP 400 bad request');
+  assert.equal(mod.completionFailureSummary({ reason: 'timeout' }), 'completion timeout');
+  // 摘要不许带换行、不许超过载荷上限（`error` 在宿主侧被 slice(0, 300)）
+  const long = mod.completionFailureSummary({ reason: 'failed', errorText: 'x\n'.repeat(400) });
+  assert.ok(long.length <= 300, `摘要超长：${long.length}`);
+  assert.ok(!long.includes('\n'), '摘要必须折成一行');
+  // 被抢先 / 被中止是常态，不该变成用户可见失败
+  assert.equal(mod.isCompletionFailureVisible({ reason: 'superseded' }), false, '被抢先不该算失败');
+  assert.equal(mod.isCompletionFailureVisible({ reason: 'aborted' }), false, '被中止不该算失败');
+  assert.equal(mod.isCompletionFailureVisible({ reason: 'deliver' }), false, '交付成功不算失败');
+  assert.equal(mod.isCompletionFailureVisible({ reason: 'failed' }), true);
+  assert.equal(mod.isCompletionFailureVisible({ reason: 'timeout' }), true);
+});
+
+run('★ Gitea #174：onSettle 的入参形状（四种出口都要带上理由与报错摘要）', () => {
+  const src = readFileSync(fileURLToPath(new URL('../src/completion-gate.ts', import.meta.url)), 'utf8');
+  assert.match(src, /onSettle\?\.\(\{/, 'onSettle 现在仍被当成无参回调调用 ⇒ 失败理由传不出去');
+  assert.match(src, /errorText/, '收口处必须把底层报错摘要一起交给 onSettle');
 });
 
 run('设置页字段集合与基线一致（共 40 项：两个推理档位、流式投递、路由继承、两个生成中指示开关、键位提示、两个提示词模板、六个键位项，以及 #190 的续写上下文上限）', () => {

@@ -271,7 +271,7 @@ export interface CompletionRunDeps<T> {
      * 这里刻意用 `ownsSlot` 而不是无条件触发：槽已被更新草稿接管时，那份条目不属于
      * 本次，新的那次自会把灯接着点亮，不该被本次顺手熄掉。
      */
-    readonly onSettle?: () => void;
+    readonly onSettle?: (info: CompletionSettleInfo) => void;
 }
 /** 一次有界生成本身的入参。 */
 export interface CompletionRun<T> {
@@ -285,6 +285,34 @@ export interface CompletionRun<T> {
     /** 用融合信号发起生成；返回的 promise 允许**永不 settle**，那正是本模块存在的理由。 */
     readonly generate: (signal: AbortSignal) => Promise<T>;
 }
+/**
+ * 一次续写收口交给调用方的信息（Gitea #174）。
+ *
+ * 过去 `onSettle` 是无参回调：在途位能熄灯，但「为什么没出来」只留在 `traceFault` 里，
+ * 客户端拿不到任何输入源——建议路径有 `_push.error`，续写路径没有。
+ */
+export interface CompletionSettleInfo {
+    /** 收口理由；交付成功时是 `'deliver'`。 */
+    readonly reason: CompletionExitReason | 'deliver';
+    /** 底层报错的摘要（只有 reject 那一支有）。 */
+    readonly errorText?: string;
+}
+/**
+ * 这次收口是不是**用户会当成"没反应"**的失败。
+ *
+ * `superseded`（被新草稿抢先）与 `aborted`（被下一回合/卸载中止）是常态：用户已经在
+ * 打下一句了，弹一行「续写失败」只会是噪声。`timeout` 与 `failed` 才是"等着等着一行
+ * 都没出来"，必须让用户看得见。
+ */
+export declare function isCompletionFailureVisible(info: CompletionSettleInfo): boolean;
+/**
+ * 把续写收口折成 `_push.error` 的那句摘要。
+ *
+ * 前缀 `completion ` 是**稳定标记**：客户端 `auxFailureReason` 靠它把续写失败与
+ * 建议失败分开（分开之后才有各自的文案，不会把续写失败显示成「建议生成失败」）。
+ * 折成一行并截到 300 字，与载荷侧 `error` 的既有上限一致。
+ */
+export declare function completionFailureSummary(info: CompletionSettleInfo): string;
 /**
  * 跑一次**有界**的续写生成，并把它的每一种收口都变成留痕。
  *

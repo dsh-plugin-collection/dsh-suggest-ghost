@@ -454,7 +454,7 @@ export interface CompletionRunDeps<T> {
    * 这里刻意用 `ownsSlot` 而不是无条件触发：槽已被更新草稿接管时，那份条目不属于
    * 本次，新的那次自会把灯接着点亮，不该被本次顺手熄掉。
    */
-  readonly onSettle?: () => void;
+  readonly onSettle?: (info: CompletionSettleInfo) => void;
 }
 
 /** 一次有界生成本身的入参。 */
@@ -468,6 +468,43 @@ export interface CompletionRun<T> {
   readonly draftChars: number;
   /** 用融合信号发起生成；返回的 promise 允许**永不 settle**，那正是本模块存在的理由。 */
   readonly generate: (signal: AbortSignal) => Promise<T>;
+}
+
+/**
+ * 一次续写收口交给调用方的信息（Gitea #174）。
+ *
+ * 过去 `onSettle` 是无参回调：在途位能熄灯，但「为什么没出来」只留在 `traceFault` 里，
+ * 客户端拿不到任何输入源——建议路径有 `_push.error`，续写路径没有。
+ */
+export interface CompletionSettleInfo {
+  /** 收口理由；交付成功时是 `'deliver'`。 */
+  readonly reason: CompletionExitReason | 'deliver';
+  /** 底层报错的摘要（只有 reject 那一支有）。 */
+  readonly errorText?: string;
+}
+
+/**
+ * 这次收口是不是**用户会当成"没反应"**的失败。
+ *
+ * `superseded`（被新草稿抢先）与 `aborted`（被下一回合/卸载中止）是常态：用户已经在
+ * 打下一句了，弹一行「续写失败」只会是噪声。`timeout` 与 `failed` 才是"等着等着一行
+ * 都没出来"，必须让用户看得见。
+ */
+export function isCompletionFailureVisible(info: CompletionSettleInfo): boolean {
+  return info.reason === 'failed' || info.reason === 'timeout';
+}
+
+/**
+ * 把续写收口折成 `_push.error` 的那句摘要。
+ *
+ * 前缀 `completion ` 是**稳定标记**：客户端 `auxFailureReason` 靠它把续写失败与
+ * 建议失败分开（分开之后才有各自的文案，不会把续写失败显示成「建议生成失败」）。
+ * 折成一行并截到 300 字，与载荷侧 `error` 的既有上限一致。
+ */
+export function completionFailureSummary(info: CompletionSettleInfo): string {
+  const detail = (info.errorText ?? '').replace(/\s+/g, ' ').trim().slice(0, 220);
+  const label = info.reason === 'timeout' ? 'timeout' : 'failed';
+  return `completion ${label}${detail === '' ? '' : `: ${detail}`}`.slice(0, 300);
 }
 
 /**
@@ -532,7 +569,11 @@ export function startBoundedCompletion<T>(deps: CompletionRunDeps<T>, run: Compl
       pending.delete(sessionId);
       // 与在途位同条件、同位置：四种出口（交付 / 超时 / 被抢先 / 失败）都会经过这里，
       // 所以不存在"某条出口忘了熄灯"这种形态（见 `onSettle` 的注释）。
-      deps.onSettle?.();
+      // #174：这里必须把**理由**一起交出去，否则在途位熄了灯、用户仍然不知道为什么没出来。
+      deps.onSettle?.({
+        reason: decision.action === 'trace' ? decision.reason : 'deliver',
+        ...(outcome.phase === 'reject' ? { errorText: String(outcome.error).slice(0, 200) } : {}),
+      });
     }
     if (decision.action === 'trace') {
       if (outcome.phase === 'timeout') {
