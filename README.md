@@ -69,14 +69,14 @@ dsh plugin --profile web add .
 | 分组 | 字段 |
 |---|---|
 | LLM 下一条建议 | 启用开关、输入字节上限、输出令牌上限、建议字符上限、参考回合数、转录字符预算、长会话摘要（开关 + 摘要字符预算）、超时（毫秒）、provider / model 路由、允许继承会话路由 `inheritSessionRoute`（默认关）、流式投递 `streamingDelivery`（默认关）、建议推理档位 `suggestionReasoningEffort`（默认为空 = 不传）、建议提示词 `suggestionPrompt`（默认为空 = 内置模板） |
-| 历史前缀补全 | 启用开关、跨会话搜索、最大历史条目（0 = 不限）、最少输入字符 |
+| 历史前缀补全 | 启用开关、跨会话搜索、最大历史条目（0 = 不限）、最少输入字符、**热表条目上限 `hotnessMaxEntries`（默认 2000，区间 50–10000）** |
 | 停顿续写 | 启用开关、停顿时长（默认 100ms）、最少输入字符、续写长度上限、续写上下文上限 `completionContextChars`（默认 2000）、续写推理档位 `completionReasoningEffort`（默认为空 = 不传）、续写提示词 `completionPrompt`（默认为空 = 内置模板） |
 | 键位 | 六个动作全部可自定义：`acceptKey`（下一条建议的采纳）、`localAcceptKey`（历史补全 / 停顿续写的采纳，默认 Tab）、`wordAcceptKey`（逐词采纳，默认 `→`）、`regenKey`（换一条，默认 `Alt+G`）、`dismissKey`（关闭幽灵，默认 `Esc`，留空 = 不接管这个动作）、`forgetKey`（别再补这句，默认 `Alt+X`）。逐词采纳与换一条两个开关挂在各自动作行上 |
 | 键位表怎么读 | 一行一个动作，按生效范围分三组：下一条建议（草稿为空时）/ 历史补全 · 停顿续写（边打字边出现）/ 所有形态。行右侧的状态（`已关闭` / `不接管` / `同键`）由当前绑定算出，所以界面不会承诺一个按下去没反应的键；`同键` 的行会写出此刻的胜者 |
 | 别再补这句 | 幽灵出现时按 `Alt+X`，当前这句就从候选池永久移除：之后打字不会再补出来，也不再计入热度，同时从热度管理里删掉。可在同分区下方的「已忽略」列表里逐条恢复或全部恢复 |
 | 外观 | 键位提示 `showKeyHint`（默认关）：建议出现时在输入框上方加一行当前键位，内容跟随你改过的每一个键；生成时输入框发光 `boxGlowEnabled` 与生成时光标呼吸 `caretGlowEnabled`（默认关，实验性）：回答「它到底在不在生成」的两个独立指示，同时开就是叠加 |
 | 语言设置 | 建议语言 `languageMode`（默认「自动」，也可指定简体中文 / 繁體中文 / English / 日本語 / 한국어 / Русский / Français / Deutsch / Español）；界面语言权重 `uiLocaleWeight`（默认 100，区间 0–500）：只在「自动」下起作用，越大越贴近界面语言，`0` = 判语言时完全不看界面。这一项管的是幽灵写什么语言，与卡片文案语言是两件事 |
-| 热度管理 | 跨会话高频短语列表：固定（不参与淘汰、候选恒置顶）、删除、手工新增（默认固定）、清空全部——即时生效，无需保存 |
+| 热度管理 | 跨会话高频短语列表：固定（不参与淘汰、候选恒置顶）、删除、手工新增（默认固定）、清空全部——即时生效，无需保存。这张表有条目数上限（就是上面的 `hotnessMaxEntries`）：满了淘汰「最久没再出现」的那条，**按最近性而不是按频次**，所以很久没说的高频说法会先走；被固定的不参与。区间的上界由 I/O 决定而不是由"想留多少"决定：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB，10000 条 ≈ 2.3 MB |
 
 ### 模型路由怎么选
 
@@ -140,6 +140,7 @@ dsh plugin --profile web add .
     completionReasoningEffort: ""
     languageMode: auto         # auto 或指定一种（zh / zh-TW / en / ja / ko / ru / fr / de / es）
     uiLocaleWeight: 100        # 只在 auto 下起作用
+    hotnessMaxEntries: 2000    # 热表条目上限（50–10000）；调小会当场收敛，固定条目不受影响
 ```
 
 ### 生成要等多久
@@ -204,7 +205,7 @@ dsh plugin --profile web add .
 - 想不重启就验证宿主侧改动，用 `pnpm run sandbox` 起隔离实例。
 - 分支、PR 与评论的正确形式见 [docs/gitea-workflow.md](docs/gitea-workflow.md)。
 
-对外契约是 `src/index.ts` 里的 `EditableFields`：39 个 `.volatile()` 可调项，由内核投影成设置页表单。空值的含义按字段不同——`provider` 与 `model` 必须成对，`dismissKey` / `forgetKey` 的空串表示「不接管这个动作」，提示词留空或纯空白表示「用内置模板」。
+对外契约是 `src/index.ts` 里的 `EditableFields`：40 个 `.volatile()` 可调项，由内核投影成设置页表单。空值的含义按字段不同——`provider` 与 `model` 必须成对，`dismissKey` / `forgetKey` 的空串表示「不接管这个动作」，提示词留空或纯空白表示「用内置模板」。
 
 ## 技术文档
 

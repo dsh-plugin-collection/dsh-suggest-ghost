@@ -17,6 +17,9 @@ import { deriveEventMessage } from '@deepseek-ai/dsh-session/surface';
 import { deadline, MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout';
 import { PROJECTION_KEY } from './domain.js';
 import type { SuggestGhostSuggested } from './domain.js';
+// 热表上限的默认值与区间只有一处定义（hotness.ts）；这里引用而不是另写一份，
+// 否则「设置页显示的默认」与「热表实际兜底的默认」会各说一套。
+import { HOT_TABLE_MAX_ENTRIES } from './hotness.js';
 import {
   cleanSuggestion,
   redactSecrets,
@@ -190,6 +193,11 @@ export interface EditableConfig {
   historyEnabled?: Volatile<boolean> | boolean;
   historyCrossSession?: Volatile<boolean> | boolean;
   historyMaxEntries?: Volatile<number> | number;
+  /**
+   * 热表条目数上限（跨会话热度表）。volatile：设置页要能改，改了要当场收敛。
+   * 默认与区间见 `hotness.ts` 的 `HOT_TABLE_MAX_ENTRIES` 上方那段实测。
+   */
+  hotnessMaxEntries?: Volatile<number> | number;
   historyMinChars?: Volatile<number> | number;
   wordAccept?: Volatile<boolean> | boolean;
   acceptKey?: Volatile<string> | string;
@@ -250,6 +258,8 @@ export type FlatConfig = Config & {
   historyEnabled: boolean;
   historyCrossSession: boolean;
   historyMaxEntries: number;
+  /** 热表条目数上限；默认 `HOT_TABLE_MAX_ENTRIES`，区间 50–10000。 */
+  hotnessMaxEntries: number;
   historyMinChars: number;
   wordAccept: boolean;
   acceptKey: string;
@@ -299,6 +309,7 @@ export function flattenConfig(config: ResolvedPluginConfig): FlatConfig {
     historyEnabled: readVolatile(config.historyEnabled, true),
     historyCrossSession: readVolatile(config.historyCrossSession, false),
     historyMaxEntries: readVolatile(config.historyMaxEntries, 50),
+    hotnessMaxEntries: readVolatile(config.hotnessMaxEntries, HOT_TABLE_MAX_ENTRIES),
     historyMinChars: readVolatile(config.historyMinChars, 1),
     wordAccept: readVolatile(config.wordAccept, true),
     languageMode: readVolatile(config.languageMode, 'auto'),
@@ -370,6 +381,7 @@ export function resolveConfig(config: Config): Config {
     historyEnabled: readVolatile(raw.historyEnabled, true),
     historyCrossSession: readVolatile(raw.historyCrossSession, false),
     historyMaxEntries: readVolatile(raw.historyMaxEntries, 50),
+    hotnessMaxEntries: readVolatile(raw.hotnessMaxEntries, HOT_TABLE_MAX_ENTRIES),
     historyMinChars: readVolatile(raw.historyMinChars, 1),
     wordAccept: readVolatile(raw.wordAccept, true),
     languageMode: readVolatile(raw.languageMode, 'auto'),

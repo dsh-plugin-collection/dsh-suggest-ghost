@@ -69,14 +69,14 @@ Everything lives in the **Suggest ghost** card under Settings -> Plugins and tak
 | Group | Fields |
 |---|---|
 | LLM next-suggestion | enable toggle, input byte cap, max output tokens, max suggestion chars, reference turns, transcript char budget, long-session summary (toggle + char budget), timeout (ms), provider / model route, allow inheriting the session route `inheritSessionRoute` (off by default), streaming `streamingDelivery` (off by default), suggestion reasoning effort `suggestionReasoningEffort` (empty by default = not sent), suggestion prompt `suggestionPrompt` (empty by default = built-in template) |
-| History prefix completion | enable toggle, cross-session search, max history entries (0 = unlimited), min input chars |
+| History prefix completion | enable toggle, cross-session search, max history entries (0 = unlimited), min input chars, **hotness table size `hotnessMaxEntries` (default 2000, range 50-10000)** |
 | Pause completion | enable toggle, pause duration (default 100ms), min input chars, completion length cap, completion context cap `completionContextChars` (default 2000), completion reasoning effort `completionReasoningEffort` (empty by default = not sent), completion prompt `completionPrompt` (empty by default = built-in template) |
 | Shortcuts | all six actions are rebindable: `acceptKey` (accept the next suggestion), `localAcceptKey` (accept history / pause completion, Tab by default), `wordAcceptKey` (word-by-word accept, `→` by default), `regenKey` (another suggestion, `Alt+G` by default), `dismissKey` (hide the ghost, `Esc` by default; empty = give that action up), `forgetKey` (never suggest this line again, `Alt+X` by default). The word-by-word and regenerate switches live on their own action rows |
 | Reading the table | One row per action, grouped by where it takes effect: next suggestion (empty draft) / history and pause completion (while typing) / all forms. The status on the right (`off` / `not bound` / `shared key`) is computed from the current bindings, so the UI never promises a key that does nothing; a `shared key` row names the winner for that moment |
 | Forget a line | With a ghost on screen, press `Alt+X` and that line leaves the candidate pool for good: it stops being completed, stops counting toward hotness (retyping it does not bring it back), and is removed from Hotness management. Restore entries one by one, or all at once, from the Ignored list in the same section |
 | Appearance | key hint `showKeyHint` (off by default): while a suggestion is shown, one line above the input lists the live keys, following every change you make under Shortcuts; glow around the input box `boxGlowEnabled` and pulse the text cursor `caretGlowEnabled` (both off by default, experimental): two independent "is it still generating" indicators that simply stack when both are on |
 | Language settings | suggestion language `languageMode` (`Auto` by default, or pin it to Simplified Chinese / Traditional Chinese / English / 日本語 / 한국어 / Русский / Français / Deutsch / Español); UI language weight `uiLocaleWeight` (default 100, range 0-500): applies in Auto mode only - higher leans harder toward the interface language, `0` ignores the interface completely. This governs the language of the ghost text, not of the card copy |
-| Hotness management | frequent cross-session phrases: pin (exempt from eviction, always leads candidates), delete, manual add (pinned by default), clear all - takes effect immediately, no save needed |
+| Hotness management | frequent cross-session phrases: pin (exempt from eviction, always leads candidates), delete, manual add (pinned by default), clear all - takes effect immediately, no save needed. This table has an entry cap (the `hotnessMaxEntries` above): when it is full the phrase that reappeared longest ago is dropped - **by recency, not by frequency** - so a frequent phrase you have not typed in a while goes first, and pinned entries never do. The upper bound is set by I/O, not by how many phrases you would like to keep: each entry costs ≈230 B on disk and every write is a full rewrite + fsync at turn end, so 2000 entries ≈ 450 KB rewritten per turn and 10000 ≈ 2.3 MB |
 
 ### Which route the auxiliary calls use
 
@@ -140,6 +140,7 @@ The card is the authoritative list of all fields and defaults; only the items wh
     completionReasoningEffort: ""
     languageMode: auto         # auto, or pin one (zh / zh-TW / en / ja / ko / ru / fr / de / es)
     uiLocaleWeight: 100        # applies in auto mode only
+    hotnessMaxEntries: 2000    # hotness table entry cap (50-10000); lowering it converges at once, pinned entries are exempt
 ```
 
 ### How long generation takes
@@ -204,7 +205,7 @@ The per-cell verification ledger (9 generations x 5 faces, including which faces
 - To verify host-side changes without a restart, use `pnpm run sandbox` for an isolated instance.
 - Branch, PR and comment conventions are in [docs/gitea-workflow.md](docs/gitea-workflow.md) (Chinese).
 
-The outward contract is `EditableFields` in `src/index.ts`: the 39 `.volatile()` items the kernel projects into the settings form. What an empty value means differs per field - `provider` and `model` must be a pair, an empty `dismissKey` or `forgetKey` means "give that action up", and an empty or whitespace-only prompt means "use the built-in template".
+The outward contract is `EditableFields` in `src/index.ts`: the 40 `.volatile()` items the kernel projects into the settings form. What an empty value means differs per field - `provider` and `model` must be a pair, an empty `dismissKey` or `forgetKey` means "give that action up", and an empty or whitespace-only prompt means "use the built-in template".
 
 ## Technical documentation
 

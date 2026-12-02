@@ -8,7 +8,7 @@
 
 ```
 宿主侧 src/*.ts（25 个模块）。每个文件开头都有一段自己的职责注释，这里只分层，不逐条重抄：
-  入口与配置   index.ts：turn/end(completed) → 有界生成；Config 的 39 个 .volatile() 项投影成设置卡 6 个分区
+  入口与配置   index.ts：turn/end(completed) → 有界生成；Config 的 40 个 .volatile() 项投影成设置卡 6 个分区
   生成链       generate.ts（转录 → 脱敏 → routeOf 选路 → llm.stream → 净化，flattenConfig 拍平 volatile 引用）、
                transcript.ts、sanitize.ts、inline.ts + completion-gate.ts（停顿续写）、prompt-override.ts、regen.ts、forget.ts
   状态与通道   settings.ts（_push / _hot / _residual / _ops 载荷形状 + effectiveConfig）、deferred-writes.ts、live-settings.ts、
