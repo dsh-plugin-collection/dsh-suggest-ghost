@@ -81,6 +81,16 @@ All notable changes to this project will be documented in this file.
   的「onSettle 紧跟 pending.delete」（入参加了一个参数就红）与「onSettle 接到推一次状态」
   （函数体多两行就红）、`max-tokens-smoke` 的「摘要写进 `_push.error`」（改成断言
   记进粘性表 + 由 `statePushOf` 投影 + 两支成功都能清除）。
+- **中文元回答 `(无建议)` / `无建议` / `无需补充` 此前不被过滤，被当成建议画进输入框，
+  按 Tab 会把这句拒绝写进草稿**（Gitea #208）。根因是提示词用英文要求 `reply with nothing`、
+  又用 `OUTPUT LANGUAGE` 强制中文输出，模型于是把那句指令**翻译**成一句拒绝；而丢弃元回答的
+  `META_RE` 五个备选全是英文。修法是按粒度补一条 `META_CJK_RE`（整串等值，允许外层括号/引号包裹），
+  两支函数（下一条建议 / 停顿续写）统一走新增的 `isMetaAnswer()`，不留第二份正则。
+  **刻意不用子串**：`(无建议)` 一旦画进输入框，用户下一句最可能就是「刚才那个（无建议）是什么」，
+  子串过滤会连这条真实追问一起杀掉。判据：`sanitize-smoke` 与 `completion-answer-filter-smoke`
+  各补中文正例与反例，先跑在改前产物上确认红再修；`sanitize-monotonic-smoke` 的模块头锚点表
+  当场抓到插入 40 行顶偏的 13 处 `L行:标记`。
+
 
 
 
