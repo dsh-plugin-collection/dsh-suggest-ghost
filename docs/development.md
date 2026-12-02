@@ -24,7 +24,10 @@
   ops-envelope / ops-write-queue / settings-result 走 client→host 反向通道，failure-note 是一次性失败提示，
   settings-card.tsx + styles.ts + useGhostT.ts 是那张卡片、它的样式与双语文案（键位表、已忽略列表、热度管理都在卡片里）
 
-测试 scripts/：冒烟与会话日志回放；cross-kernel/generations.mjs 是代次清单的唯一事实来源
+测试 scripts/：冒烟与会话日志回放；cross-kernel/generations.mjs 是代次清单的唯一事实来源。
+                       链覆盖由 scripts/chain-coverage-smoke.mjs 自己盯着：每个 smoke/e2e/probe/replay
+                       脚本要么在链上，要么在带理由的白名单里（key-hint-geom-e2e 与 stream-frames-dom-e2e
+                       需要 --home，是手动取证驱动，不进自动链）
 ```
 
 ## 改双向 settings 通道前必读
