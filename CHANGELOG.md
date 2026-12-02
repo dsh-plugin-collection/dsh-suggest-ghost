@@ -6,17 +6,6 @@ All notable changes to this project will be documented in this file.
 
 ### 新增
 
-- **链覆盖闸 `scripts/chain-coverage-smoke.mjs`**（Gitea #178 / #90）：`test:smoke` 是一条手写 `&&` 链，
-  它的失败模式不是"跑不过"而是**漏掉一段还全绿**——#90 报过一次，#178 又报一次。现在每个
-  `smoke/e2e/probe/replay` 脚本要么在链上，要么在**带理由**的白名单里（理由敷衍或条目空转都会红），
-  链上引用不存在的脚本也算红，并且它自己配了注入自证（新造一个未接线脚本必须被抓到）。
-  实测当场抓到 2 个真孤儿：`forget-smoke`（29 项，直跑 rc=0）与 `pull-ack-smoke`（22 组，直跑 rc=0），
-  已分别接在 `hotness-consume-smoke` 与 `deferred-writes-smoke` 之后；链从 72 段变 75 段。
-  另两个未接线的 `key-hint-geom-e2e` / `stream-frames-dom-e2e` 不是漏，它们是**需要 `--home` 的手动取证驱动**
-  （缺参数即抛），进白名单并写明原因。
-
-### 新增
-
 - **热表条目上限改成可配的 `hotnessMaxEntries`，默认 2000 ⇒ 默认行为逐字节不变**。这个数原本
   写死在 `src/hotness.ts`，同时被四处引用：三处淘汰判据、落盘截断（`slice(0, 2000)`）、脏标记
   护栏（`2 × 2000`）。设置页看不到它，后果是面板的「共 N 条」在 2000 处**饱和**——用户只看到
@@ -29,6 +18,15 @@ All notable changes to this project will be documented in this file.
   登记点七处：schema、`generate.ts` 的 Config / FlatConfig / `flattenConfig` / `mergeLiveConfig`、
   `live-settings.ts` 键表、设置卡、两份 README；由新闸 `scripts/hotness-cap-smoke.mjs`（10 组）
   钉住，并登记进 `completion-pipeline-smoke.mjs` 的字段基线（39 → 40 项）。
+- **链覆盖闸 `scripts/chain-coverage-smoke.mjs`**（Gitea #178 / #90）：`test:smoke` 是一条手写 `&&` 链，
+  它的失败模式不是"跑不过"而是**漏掉一段还全绿**——#90 报过一次，#178 又报一次。现在每个
+  `smoke/e2e/probe/replay` 脚本要么在链上，要么在**带理由**的白名单里（理由敷衍或条目空转都会红），
+  链上引用不存在的脚本也算红，并且它自己配了注入自证（新造一个未接线脚本必须被抓到）。
+  实测当场抓到 2 个真孤儿：`forget-smoke`（29 项，直跑 rc=0）与 `pull-ack-smoke`（22 组，直跑 rc=0），
+  已分别接在 `hotness-consume-smoke` 与 `deferred-writes-smoke` 之后；链从 72 段变 75 段。
+  另两个未接线的 `key-hint-geom-e2e` / `stream-frames-dom-e2e` 不是漏，它们是**需要 `--home` 的手动取证驱动**
+  （缺参数即抛），进白名单并写明原因。
+
 
 ### 修复
 
