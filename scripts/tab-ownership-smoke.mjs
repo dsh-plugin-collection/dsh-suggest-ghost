@@ -38,6 +38,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { acceptSourceVerdict, paintedSuggestionText } from '../src/client/accept-source.ts';
+import { nextAcceptChunk } from '../src/client/chunk.ts';
 import { buildFullAccept, buildWordAccept, acceptTarget, readDraftSnapshot } from '../src/client/accept-guard.ts';
 import { decideYieldAction, shouldYieldKey } from '../src/client/yield-key.ts';
 import { stripCommandPrefix } from '../src/client/history.ts';
@@ -188,24 +189,71 @@ run('inline：同上', () => {
   assert.equal(acceptSourceVerdict({ paintedText: paintedSuggestionText(INLINE), paintedContent: INLINE, accepted }).allow, true);
 });
 
-run('逐词：每个片段拼出来的 accepted 都以画出的后缀收尾 ⇒ 允许', () => {
-  const accepted = buildWordAccept(HISTORY, HISTORY.prefix, HISTORY.prefix, '的日志');
-  // 读数要能读：`HISTORY.suffix` 是 `的日志在哪`，片段只吃到 `的日志` ⇒ 此刻尾巴不一致。
-  // 这与工单无关（#166 不接管逐词的相对顺序），如实写成「第一步不同源」而不是硬改成通过。
-  const first = acceptSourceVerdict({ paintedText: paintedSuggestionText(HISTORY), paintedContent: HISTORY, accepted });
-  assert.equal(first.allow, false, `asserted=${JSON.stringify(accepted)} verdict=${JSON.stringify(first)}`);
+run('逐词（mode=chunk）：片段是画出后缀的前缀 ⇒ 允许；不是前缀 ⇒ 放弃（#185）', () => {
+  const painted = paintedSuggestionText(HISTORY);   // '的日志在哪'
+  const chunked = (rest) => { const c = nextAcceptChunk(rest); return c; };
 
-  // 吃到整段（`→` 按到最后一枚片段）：尾巴对齐 ⇒ 允许。
-  // 第二枚片段：`full` 已吃到 `我刚打到一半的日志`，只剩尾巴 `在哪`。
-  const stepBase = HISTORY.full.slice(0, HISTORY.full.length - '在哪'.length);
-  const whole = buildWordAccept(HISTORY, stepBase, stepBase, '在哪');
-  assert.ok(whole.endsWith(HISTORY.suffix), `asserted=${JSON.stringify(whole)}`);
-  assert.equal(acceptSourceVerdict({ paintedText: paintedSuggestionText(HISTORY), paintedContent: HISTORY, accepted: whole }).allow, true, whole);
+  // 第一枚片段：accepted 只前进一个片段，它**不可能**以整条后缀收尾（#185 的成因），
+  // 但它是屏幕上那句的前缀 ⇒ chunk 模式必须放行。
+  const firstChunk = chunked(HISTORY.suffix);
+  const first = buildWordAccept(HISTORY, HISTORY.prefix, HISTORY.prefix, firstChunk);
+  const vFirst = acceptSourceVerdict({
+    paintedText: painted, paintedContent: HISTORY, accepted: first, mode: 'chunk', chunk: firstChunk,
+  });
+  assert.equal(vFirst.allow, true, `第一枚片段被放弃了：${JSON.stringify({ firstChunk, first, vFirst })}`);
+  // 同一份输入在 full 模式下仍然判否 —— 证明这不是"把判据放宽了"，而是"按粒度分开判"。
+  const asFull = acceptSourceVerdict({ paintedText: painted, paintedContent: HISTORY, accepted: first });
+  assert.equal(asFull.allow, false, 'full 模式被顺手放宽了：逐词的第一枚片段不该在 full 粒度下通过');
 
-  // 斜杠命令整行：命令前缀段随首枚片段一起回填，尾巴仍由同一份后缀收尾。
+  // 最后一枚片段：吃掉前面的片段之后，浮层是按**新草稿**重画的 ⇒ 此刻画着的是剩下的尾巴。
+  // 判据必须拿"此刻画着的那句"比，拿最初那条后缀比就是拿过期读数判事。
+  const tailChunk = '在哪';
+  const stepBase = HISTORY.full.slice(0, HISTORY.full.length - tailChunk.length);
+  const last = buildWordAccept(HISTORY, stepBase, stepBase, tailChunk);
+  assert.equal(acceptSourceVerdict({
+    paintedText: tailChunk, paintedContent: HISTORY, accepted: last, mode: 'chunk', chunk: tailChunk,
+  }).allow, true, '最后一枚片段（此刻画的就是它）应当放行');
+
+  // 反向：拿**过期**的 painted 配一枚只在尾巴上出现的 chunk ⇒ 必须放弃。
+  // 这一条就是「按了 → 却写进一段屏幕上此刻并不在那儿的内容」的形状。
+  assert.equal(acceptSourceVerdict({
+    paintedText: painted, paintedContent: HISTORY, accepted: last, mode: 'chunk', chunk: tailChunk,
+  }).allow, false, '过期 painted + 尾巴 chunk 被放行了');
+
+  // 斜杠命令整行：命令前缀段随首枚片段一起回填，前缀关系不变。
   const slashBase = '/later +3m 我';
-  const slashWord = buildWordAccept(HISTORY, slashBase, stripCommandPrefix(slashBase), HISTORY.suffix);
-  assert.equal(acceptSourceVerdict({ paintedText: paintedSuggestionText(HISTORY), paintedContent: HISTORY, accepted: slashWord }).allow, true, slashWord);
+  const slashWord = buildWordAccept(HISTORY, slashBase, stripCommandPrefix(slashBase), firstChunk);
+  assert.equal(acceptSourceVerdict({
+    paintedText: painted, paintedContent: HISTORY, accepted: slashWord, mode: 'chunk', chunk: firstChunk,
+  }).allow, true);
+});
+
+run('★ 逐词的 includes 陷阱：片段只在后缀**中间**出现，不算同源（#166 的本意不许松）', () => {
+  const painted = paintedSuggestionText(HISTORY);            // '的日志在哪'
+  const bogus = '日志';                                       // 出现在中间，但不是前缀
+  const accepted = HISTORY.prefix + bogus;
+  const v = acceptSourceVerdict({
+    paintedText: painted, paintedContent: HISTORY, accepted, mode: 'chunk', chunk: bogus,
+  });
+  assert.equal(v.allow, false, `中间片段被当成同源了：${JSON.stringify(v)}`);
+  assert.equal(v.reason, 'painted-mismatch');
+});
+
+run('★ 逐词的自洽判据：chunk 与实际写入的那句对不上 ⇒ 放弃（判据不许比空气）', () => {
+  const painted = paintedSuggestionText(HISTORY);
+  const v = acceptSourceVerdict({
+    paintedText: painted, paintedContent: HISTORY,
+    accepted: HISTORY.prefix + '的日志在哪',        // 写的是整条
+    mode: 'chunk', chunk: '的日志',                 // 却声称只写一个片段
+  });
+  assert.equal(v.allow, false, `accepted 与 chunk 不自洽却被放行：${JSON.stringify(v)}`);
+});
+
+run('★ 逐词也不许绕过「没画就不写」：paintedText=null ⇒ not-painted', () => {
+  const v = acceptSourceVerdict({
+    paintedText: null, paintedContent: HISTORY, accepted: HISTORY.prefix + '的', mode: 'chunk', chunk: '的',
+  });
+  assert.equal(v.reason, 'not-painted', JSON.stringify(v));
 });
 
 run('★ 不同源（画的是 X，写的是 Y）⇒ 放弃并给出理由 painted-mismatch', () => {
@@ -987,38 +1035,40 @@ if (!fresh.ok) {
       I5.loadError === undefined && I5.writes.length === 1 ? B.PASS : B.FAIL,
       `writes=${JSON.stringify(I5.writes)}`);
 
-    // ── ✋ 已知缺陷绊线：逐词采纳在真产物上写不出字 ──────────────────────────
+    // ── I6ctl 对照臂：逐词必须真的写得出字（#185 修好后，这条从绊线升级为真断言）──
     //
-    // **不是本单造成的**：同一份场景跑在 `origin/main` 的产物上读数完全相同
-    // （实测：两侧都 `writes=[]`、`pluginPrevented=false`）。根因是 #166 的同源闸与
-    // 逐词的天然形状冲突：
-    //   浮层画的是**后缀**（history/inline 只画 suffix），而逐词的 `accepted` 只前进
-    //   一个片段 ⇒ `accepted.endsWith(painted)` 恒假 ⇒ 走 `word-abandon` 早退。
-    //   只有「剩余部分恰好就是一个片段」时才会放行——那时逐词等价于整条采纳。
-    // 于是 README/提示行宣传的「→ 逐词采纳」在多个片段的候选上**一直**是空转的。
-    // 留痕是 debug 级（默认静音），所以现场只有"按了没反应"，这就是它从没被测到的原因。
-    //
-    // 这里**断言当前行为**（而不是修它，也不是标成 NOT-COVERED 假装没看见）：
-    // 修好那一天本条会红，逼着改动的人同步更新这段说明与工单状态。
+    // 它原本断言的是**缺陷本身**（「按 → 一个字符都不写」），注释写着「修好那一天本条会红，
+    // 逼着改动的人同步更新这段说明与工单状态」。#185 的修法是让同源闸**按粒度分开判**：
+    // 整条采纳比 `accepted.endsWith(painted)`，逐词比 `painted.startsWith(chunk)` 且
+    // `accepted.endsWith(chunk)`。所以这里现在断言正确行为：吞键 + 只前进一个片段。
     const I6ctl = await scenario({ draft: DRAFT, doc: { historyEnabled: true, inlineEnabled: false }, code: 'ArrowRight', key: 'ArrowRight' });
-    record('I6ctl ✋ 已知缺陷绊线：默认 → 逐词当前写不出字（同源闸 × 逐词，Gitea #185）',
-      I6ctl.loadError === undefined && I6ctl.writes.length === 0 && I6ctl.pluginPrevented === false ? B.PASS : B.FAIL,
-      `prevented=${I6ctl.pluginPrevented} writes=${JSON.stringify(I6ctl.writes)}`
-      + '（若本条转红 ⇒ 逐词被修好了：删掉这条绊线、把 I6 升级为真断言，并更新 Gitea #185）');
+    const I6first = `${DRAFT}${nextAcceptChunk('再跑一遍冒烟')}`;
+    record('I6ctl ★ 默认 → 逐词：吞键并只写入**一个片段**（#185 的正面断言）',
+      I6ctl.loadError === undefined && I6ctl.pluginPrevented === true
+      && I6ctl.writes.length === 1 && I6ctl.writes[0] === I6first ? B.PASS : B.FAIL,
+      `prevented=${I6ctl.pluginPrevented} writes=${JSON.stringify(I6ctl.writes)} 期望=${JSON.stringify([I6first])}`);
 
-    // I6. `wordAcceptKey=Up` 的**行为**面：当前量具测不到 ⇒ 如实标 NOT-COVERED。
-    //
-    // 为什么不能标 PASS：逐词支在 `preventDefault` **之前**就要过同源闸（见 I6ctl 那条
-    // 绊线），而那道闸现在恒判否 ⇒ 「键已改到 ↑」与「键压根没接上」在 DOM 读数上
-    // **完全同形**（都是 writes=[] / prevented=false）。拿同形当证据就是假绿。
-    // 为什么也不算 FAIL：判据本身有覆盖——`scripts/accept-key-smoke.mjs` 用的是**产物里
-    // 那份 `ownerOfKey`**（不再是副本），已经断言过 `word` 格的键跟着设置变。
-    // ⇒ 键面归属＝判据已覆盖、端到端未覆盖；同源闸缺陷修好后本条应升级为真断言。
-    record('I6 wordAcceptKey 改键的端到端行为',
-      B.NC,
-      '缺前置：逐词支在吞键/写入之前被 #166 同源闸挡住（I6ctl 绊线），两种情形读数同形 ⇒ 端到端未验；'
-      + '键面归属由 accept-key-smoke 的 ownerOfKey 断言覆盖。'
-      + '（同源闸缺陷修好后本条要改成真断言：↑ 吞键并写入一个片段、→ 完全不接管。）');
+    // ── 反向对照：修 #185 不许把 #166 的本意一起松掉 ────────────────────
+    // 屏幕上画的是第三方候选那句（`tamperPainted`），本插件槽里是另一条 ⇒ 按 → 必须不写字。
+    const I6rev = await scenario({
+      draft: DRAFT, doc: { historyEnabled: true, inlineEnabled: false },
+      code: 'ArrowRight', key: 'ArrowRight', tamperPainted: '第三方候选：把 README 的用法段重写',
+    });
+    record('I6rev ★ 画的是别人的那句 ⇒ → 一个字符都不写（同源闸仍然挡得住）',
+      I6rev.loadError === undefined && I6rev.writes.length === 0 ? B.PASS : B.FAIL,
+      `writes=${JSON.stringify(I6rev.writes)} prevented=${I6rev.pluginPrevented}`);
+
+    // I6. `wordAcceptKey=Up` 的**行为**面。
+    // 此前只能标 NOT-COVERED：逐词支被同源闸恒判否 ⇒「键改到 ↑」与「键压根没接上」在 DOM
+    // 读数上完全同形（都是 writes=[] / prevented=false），拿同形当证据就是假绿。
+    // #185 修好之后两者不再同形 ⇒ 升级为真断言。
+    const I6a = await scenario({ draft: DRAFT, doc: { historyEnabled: true, inlineEnabled: false, wordAcceptKey: 'Up' }, code: 'ArrowUp', key: 'ArrowUp' });
+    const I6b = await scenario({ draft: DRAFT, doc: { historyEnabled: true, inlineEnabled: false, wordAcceptKey: 'Up' }, code: 'ArrowRight', key: 'ArrowRight' });
+    record('I6 wordAcceptKey=Up ⇒ ↑ 吞键并写入一个片段、→ 完全不接管',
+      I6a.loadError === undefined && I6a.pluginPrevented === true && I6a.writes.length === 1
+      && I6b.loadError === undefined && I6b.pluginPrevented === false && I6b.writes.length === 0
+        ? B.PASS : B.FAIL,
+      `↑ prevented=${I6a.pluginPrevented} writes=${JSON.stringify(I6a.writes)} | → prevented=${I6b.pluginPrevented} writes=${JSON.stringify(I6b.writes)}`);
 
     // I7. 开关关掉 ⇒ 那把键**整个还给原生**（不是「按了没反应」地吞掉）。
     const I7 = await scenario({ draft: DRAFT, doc: { historyEnabled: true, inlineEnabled: false, wordAccept: false }, code: 'ArrowRight', key: 'ArrowRight' });
@@ -1027,7 +1077,7 @@ if (!fresh.ok) {
       `prevented=${I7.pluginPrevented} writes=${JSON.stringify(I7.writes)}`);
 
     // I8. llm 形态按 →：表里没有 word 格 ⇒ 不接管。
-    // ⚠️ 这条的**证据强度有限**：逐词支本来就写不出字（I6ctl），所以「不写」同时符合
+    // ✅ 证据强度：#185 修好后「不写」不再能被缺陷解释——逐词支现在会真写字（见 I6ctl），
     // 「形态闸生效」与「缺陷本身」两种解释。形态闸真正的钉子是 accept-key-smoke 里
     // 「llm 表不含 word」那条判据断言；这里只作为「没有误吞键」的行为面补一条。
     const I8 = await scenario({ draft: '', doc: { historyEnabled: false }, code: 'ArrowRight', key: 'ArrowRight' });

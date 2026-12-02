@@ -3644,14 +3644,21 @@ function applyBody(ctx: Context): void {
       if (chunk === '') return;
       // ── #166 方案 B1：逐词路径同一条同源闸 ──────────────────────────────────
       // 同一个道理，且这一支的**新增字符**（`chunk`）同样可能来自一条屏幕上看不见的
-      // 后缀。判据与整条采纳共用 `acceptSourceVerdict`（一处判据，禁止两份拼写）；
-      // `buildWordAccept(...)` 的结果必然以 `full` 收尾，所以通过闸的一帧上
-      // 「画的后缀」与「写进去的后缀」同时被校验到。
+      // 后缀，所以它必须过**同一道闸**（一处判据，禁止两份拼写）——但过的是同一道闸的
+      // **逐词粒度**：`mode: 'chunk'` 判的是「这次写进去的那段是不是屏幕上那句的前缀」。
+      //
+      // ⚠️ 这里原本写的是「`buildWordAccept(...)` 的结果必然以 `full` 收尾」，那是**假前提**
+      // （它只以 `chunk` 收尾，见 `accept-guard.ts:188`），于是整条后缀永远对不上
+      // `endsWith` ⇒ 每次按 `→` 都被判 `painted-mismatch`、一个字符都不写（Gitea #185）。
+      // 关系是成立的：`full = prefix + suffix`，`chunk` 取自 `full.slice(matchBase.length)`，
+      // 而浮层画的正是 `suffix` ⇒ `chunk` 必然是 `paintedText` 的前缀。
       const accepted = buildWordAccept(content, base.draft, matchBase, chunk);
       const wordSource = acceptSourceVerdict({
         paintedText: overlay.paintedText,
         paintedContent: shown.content,
         accepted,
+        mode: 'chunk',
+        chunk,
       });
       if (!wordSource.allow) {
         traceOnce('word-abandon', wordSource.reason ?? 'unknown',

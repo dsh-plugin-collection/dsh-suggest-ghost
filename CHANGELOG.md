@@ -21,6 +21,23 @@ All notable changes to this project will be documented in this file.
 
 ### 修复
 
+- **逐词采纳（`→`）此前在多数候选上恒被放弃，一个字符都不写**（Gitea #185）。根因是 #166 那道
+  「采纳前同源闸」的判据被两支共用成了同一个命题：整条采纳比 `accepted.endsWith(painted)` 是对的
+  （草稿在前、后缀接在后），但逐词支写入的是 `draft + 一个片段`，它**永远不可能**以整条后缀收尾
+  ——除非后缀恰好只剩一个片段。中文候选几乎必然被 `nextAcceptChunk` 切成多片（CJK 连写限长 2），
+  所以 README 与键位提示行宣传的「→ 逐词采纳」在中文场景下一直是空转的，而留痕是 debug 级、
+  现场只剩"按了没反应"。
+  代码里那句前提「`buildWordAccept(...)` 的结果必然以 `full` 收尾」是**假的**（它只以 `chunk` 收尾），
+  已更正。
+  修法不是放宽判据，而是**按粒度分开判**：`acceptSourceVerdict` 增加 `mode: 'chunk'` + `chunk`，
+  逐词比 `paintedText.startsWith(chunk)` 且 `accepted.endsWith(chunk)`；`not-painted`（没画就不写）
+  那条一字未动 ⇒ #166 的本意没有松。两支仍共用同一个函数，没有第二份拼写。
+  判据：`tab-ownership-smoke` 的 `I6ctl` 从**已知缺陷绊线**升级为正面断言（吞键 + 只前进一个片段），
+  `I6`（`wordAcceptKey=Up`）从 NOT-COVERED 升级为真断言，新增 `I6rev` 反向对照（屏幕上是第三方候选
+  那句 ⇒ 按 `→` 必须不写字）；纯逻辑层补三条：includes 陷阱、`chunk` 与写入不自洽、过期 painted。
+  行为段汇总由 `PASS 29 / NOT-COVERED 1`（判定"不得写成通过"）变为 `PASS 31 / NOT-COVERED 0`。
+
+
 - **调小上限之后表不收敛**。记账路径原本是「进一条踢一条」的单向修剪：上限从 2000 调到 50 时
   每进一条只踢一条，**净变化 0**，表会永远停在新上限之上。改成 `trimToCap()` 循环收敛，
   并以「无进展即停」作退出条件——固定条目不参与淘汰，所以固定数 ≥ 上限时表合法地留在上限之上
