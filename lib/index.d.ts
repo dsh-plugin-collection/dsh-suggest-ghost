@@ -177,6 +177,12 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyMaxEntries: z<number, number, "volatile-defined">;
     /** 草稿至少输入多少字符才触发历史补全。 */
     historyMinChars: z<number, number, "volatile-defined">;
+    /**
+     * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
+     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，
+     * flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB。推导写在 `src/hotness.ts` 的常量上方。
+     */
+    hotnessMaxEntries: z<number, number, "volatile-defined">;
     /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
     inlineEnabled: z<boolean, boolean, "volatile-defined">;
     /** 停顿多久后触发续写（毫秒）。 */
@@ -447,6 +453,12 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyMaxEntries: z<number, number, "volatile-defined">;
     /** 草稿至少输入多少字符才触发历史补全。 */
     historyMinChars: z<number, number, "volatile-defined">;
+    /**
+     * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
+     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，
+     * flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB。推导写在 `src/hotness.ts` 的常量上方。
+     */
+    hotnessMaxEntries: z<number, number, "volatile-defined">;
     /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
     inlineEnabled: z<boolean, boolean, "volatile-defined">;
     /** 停顿多久后触发续写（毫秒）。 */

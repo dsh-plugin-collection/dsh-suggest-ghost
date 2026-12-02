@@ -34,6 +34,11 @@
  */
 
 import type { FlatConfig } from './generate.js';
+// 注意：本模块被 `scripts/live-settings-smoke.mjs` 以 `../src/live-settings.ts` **直载**
+// （Node 的 strip-only 模式不做 `.js → .ts` 回退），所以这里不许出现指向 `./hotness.js`
+// 的**运行时** import——同一条坑写在 `src/hotness.ts` 的 `isIgnored` 注释里。
+// 区间数字因此写在这里一份，一致性由 `scripts/hotness-cap-smoke.mjs` 第 ③ 组用
+// **行为**判据钉住（49 / 10001 必须被拒，50 / 10000 必须被收），而不是靠比对文本。
 
 /**
  * volatile 载体里**不属于设置项**的传输字段。见模块头「`_ops` / `_push` 不是设置项」。
@@ -77,6 +82,11 @@ const STR = (allowEmpty: boolean): FieldSpec => ({ kind: 'string', allowEmpty })
 const POS = (min: number): FieldSpec => ({ kind: 'integer', min, max: MAX_INT });
 /** 非负整数（0 合法 = 「不限 / 关闭该维度」）。 */
 const NAT = (min: number): FieldSpec => ({ kind: 'integer', min, max: MAX_INT });
+/**
+ * 有界整数。热表上限用它：那道上限直接决定每次回合结束重写多大的文件，
+ * 所以它必须有**上界**，不能像 `NAT` 那样放开到 `MAX_INT`。
+ */
+const RANGE = (min: number, max: number): FieldSpec => ({ kind: 'integer', min, max });
 
 /**
  * 设置键表 = 「可以从 `describe().value` 读进 effective() 的字段」全集。
@@ -123,6 +133,9 @@ const SETTING_SPECS: Record<keyof FlatConfig, FieldSpec> = {
   historyEnabled: BOOL,
   historyCrossSession: BOOL,
   historyMaxEntries: NAT(0),
+  // 区间与 `index.ts` 的 zod schema、`hotness.ts` 的兜底三处必须同值，
+  // 判据钉在 scripts/hotness-cap-smoke.mjs（不一致的后果是「设置页能填进去、读回来被拒」）。
+  hotnessMaxEntries: RANGE(50, 10000),
   historyMinChars: POS(1),
   wordAccept: BOOL,
   acceptKey: STR(false),

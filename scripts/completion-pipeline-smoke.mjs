@@ -323,7 +323,7 @@ run('上界按真宿主实测分布取值，不是按快样本的算术', () => 
   );
 });
 
-run('设置页字段集合与基线一致（共 39 项：两个推理档位、流式投递、路由继承、两个生成中指示开关、键位提示、两个提示词模板、六个键位项，以及 #190 的续写上下文上限）', () => {
+run('设置页字段集合与基线一致（共 40 项：两个推理档位、流式投递、路由继承、两个生成中指示开关、键位提示、两个提示词模板、六个键位项，以及 #190 的续写上下文上限）', () => {
   const hostSource = readFileSync(fileURLToPath(new URL('../src/index.ts', import.meta.url)), 'utf8');
   // 只截 `const EditableFields = {` 这个对象字面量本身：从起始 brace 找到它自己的
   // `};`。上一版在这里用 indexOf('/** 配置 schema') 取右边界，而源码里那句写在
@@ -370,6 +370,10 @@ run('设置页字段集合与基线一致（共 39 项：两个推理档位、�
     'caretGlowEnabled', 'boxGlowEnabled',
     'historyEnabled', 'historyCrossSession',
     'historyMaxEntries', 'historyMinChars',
+    // 热表条目上限（本次新增）。登记进基线 = 承认它同时牵动了 schema / generate 两处
+    // readVolatile / live-settings 键表 / 设置卡 / 热表本体（求值器）五处；漏一处就是
+    // 「设置页改了不生效」那个老形状。判据在 scripts/hotness-cap-smoke.mjs。
+    'hotnessMaxEntries',
     'inlineEnabled', 'inlineDelayMs', 'inlineMinChars', 'inlineMaxChars',
     // #190：续写上下文字符上限。默认值 = 那道裸魔数 2000，所以登记进基线不改变任何默认行为；
     // 但**生效值仍是 `min(转录字符预算, 这一项)`** —— 保留 min 是为了不动"预算调到 2000 以下"

@@ -8,7 +8,7 @@ conventions are in [gitea-workflow.md](./gitea-workflow.md) (that document is Ch
 
 ```
 Host side, src/*.ts (25 modules). Each file opens with its own responsibility comment, so this lists layers, not one line per file:
-  entry + config  index.ts: turn/end(completed) -> bounded generation; the 39 .volatile() items of Config project into the card six sections
+  entry + config  index.ts: turn/end(completed) -> bounded generation; the 40 .volatile() items of Config project into the card six sections
   generation      generate.ts (transcript -> sanitize -> routeOf -> llm.stream -> purify; flattenConfig unwraps volatile references),
                   transcript.ts, sanitize.ts, inline.ts + completion-gate.ts (pause completion), prompt-override.ts, regen.ts, forget.ts
   state + channel settings.ts (payload shapes of _push / _hot / _residual / _ops + effectiveConfig), deferred-writes.ts, live-settings.ts,

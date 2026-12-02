@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 新增
+
+- **热表条目上限改成可配的 `hotnessMaxEntries`，默认 2000 ⇒ 默认行为逐字节不变**。这个数原本
+  写死在 `src/hotness.ts`，同时被四处引用：三处淘汰判据、落盘截断（`slice(0, 2000)`）、脏标记
+  护栏（`2 × 2000`）。设置页看不到它，后果是面板的「共 N 条」在 2000 处**饱和**——用户只看到
+  数字不再涨了，界面上没有任何地方解释为什么（本机那份热表实测正好 2000 条 = 461,344 字节）。
+  区间 **50–10000**：下界 = 热度面板的 top-K（再小面板会显示得比表多）；上界由实测决定——
+  每条落盘 ≈230 B，而存储域每次写都是**全量重写 + fsync + 目录 fsync**
+  （`dsh-storage-json` 的 `writeAtomic`），flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB，
+  10000 条 ≈ 2.3 MB。上限走**求值器**注入而不是构造时取值：热表是长驻对象，取一次值的写法
+  要么让用户改完必须重启，要么读到一个过期数字（判据 ③b/④ 组）。
+  登记点七处：schema、`generate.ts` 的 Config / FlatConfig / `flattenConfig` / `mergeLiveConfig`、
+  `live-settings.ts` 键表、设置卡、两份 README；由新闸 `scripts/hotness-cap-smoke.mjs`（10 组）
+  钉住，并登记进 `completion-pipeline-smoke.mjs` 的字段基线（39 → 40 项）。
+
+### 修复
+
+- **调小上限之后表不收敛**。记账路径原本是「进一条踢一条」的单向修剪：上限从 2000 调到 50 时
+  每进一条只踢一条，**净变化 0**，表会永远停在新上限之上。改成 `trimToCap()` 循环收敛，
+  并以「无进展即停」作退出条件——固定条目不参与淘汰，所以固定数 ≥ 上限时表合法地留在上限之上
+  （那是「固定」语义的必然结果，不是漏洞）。判据在 `hotness-cap-smoke` 第 ④⑦⑧ 组。
+  设置页改完由 `index.ts` 的 `onRefresh` 当场 `enforceCap()` + flush，不必等下一个回合。
+- **`client-name-check-smoke` 少一类判据：语法错误会让整个文件的语义检查静默失效**。
+  实测经过：往 `GHOST_FIELDS` 插字段时切错边界，`settings-card.tsx` 报 TS1136，于是
+  「未定义标识符」那组**照样全绿**（该文件的语义检查整轮没跑），反倒是它的注入自证红了
+  ——删掉 import 后 tsc 一声不响。真问题被当成了"闸坏了"。现补第 0 组专盯 `TS1xxx`，
+  并验证过可证伪（注入 `const brokenSyntax = { ;` 必红）。
+
+
 ## [0.12.0] - 2026-11-30
 
 ### 新增

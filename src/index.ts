@@ -70,6 +70,7 @@ import type { Config as GenerateConfig, FlatConfig, ResolvedPluginConfig } from 
 import { generateSuggestion, generateCompletion, sessionEvents } from './generate.js';
 import { sanitizeCompletion } from './inline.js';
 import { createLiveSettings } from './live-settings.js';
+import { HOT_TABLE_MAX_ENTRIES, HOT_TABLE_MAX_ENTRIES_LIMIT, HOT_TABLE_MIN_ENTRIES } from './hotness.js';
 import { parseHotnessOps, setupHotnessPersistence } from './hotness-store.js';
 import type { ParsedOpsResult } from './hotness-store.js';
 import { applySuggestGhostProjection, initSuggestGhostProjection, suggestGhostSchema } from './projection.js';
@@ -230,6 +231,12 @@ const EditableFields = {
   historyMaxEntries: z.natural().min(0).default(50).volatile(),
   /** 草稿至少输入多少字符才触发历史补全。 */
   historyMinChars: z.natural().min(1).default(1).volatile(),
+  /**
+   * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
+   * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，
+   * flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB。推导写在 `src/hotness.ts` 的常量上方。
+   */
+  hotnessMaxEntries: z.natural().min(HOT_TABLE_MIN_ENTRIES).max(HOT_TABLE_MAX_ENTRIES_LIMIT).default(HOT_TABLE_MAX_ENTRIES).volatile(),
   /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
   inlineEnabled: z.boolean().default(true).volatile(),
   /** 停顿多久后触发续写（毫秒）。 */
@@ -670,7 +677,12 @@ export function apply(ctx: Context, config: GenerateConfig): void {
   // 全局跨会话热度表（增量，随 user/message 事件累积），并经 storageDomain
   // 持久化频次（宿主未挂 storageDomain 时自动降级为纯内存）。
   // `forget` = 忽略表（「别再给我补这句」）：与热表同域、另一张表，判据见 `src/forget.ts`。
-  const { hotness, forget, persistence } = setupHotnessPersistence(ctx);
+  // 上限走**求值器**而不是构造时取值：热表是长驻对象，而这是设置项。
+  // 闭包引用 `effective`（同文件后面定义）是安全的——apply() 同步跑完后它才存在，
+  // 而这个 getter 最早也在异步的存储恢复/记账路径上才被调用；同形态的先例是 historySnapshotCap。
+  const { hotness, forget, persistence } = setupHotnessPersistence(ctx, {
+    maxEntries: () => effective().hotnessMaxEntries,
+  });
 
   // ── 流式投递的宿主侧通道（#108 决策 ①，默认关）────────────────────────────
   // 帧只活在这个内存对象上：**不写 settings、不落盘、不碰 configEditor.edit**
@@ -824,6 +836,8 @@ export function apply(ctx: Context, config: GenerateConfig): void {
   };
 
   let lastLiveTracedApplied: number | undefined;
+  /** 上一次读到的热表上限；用于只在**它变化时**收敛一次，不每次刷新都空跑。 */
+  let lastHotnessCap: number | undefined;
   const liveSettings = createLiveSettings({
     ns: SUGGEST_GHOST_NAMESPACE,
     // 必须是 getter 形态：settingsSvc 在 ctx.inject 回调里才就位。
@@ -858,6 +872,17 @@ export function apply(ctx: Context, config: GenerateConfig): void {
           lastLiveTracedApplied = info.applied;
           traceOps(`live settings refreshed rev=${String(info.revision)} applied=${info.applied}`);
         }
+        // 热表上限是**有界资源**：用户调小之后必须当场收敛，否则要等到下一次记账才淘汰，
+        // 而他刚调小就是想立刻看到「共 N 条」降下来。只在数值变化时做，避免每次自写回声都空跑。
+        const capNow = effective().hotnessMaxEntries;
+        if (lastHotnessCap !== undefined && capNow !== lastHotnessCap) {
+          const dropped = hotness.enforceCap();
+          traceOps(`hotness cap changed ${lastHotnessCap} -> ${capNow} dropped=${dropped} size=${hotness.size}`);
+          // 淘汰已经通过 onChange 标脏；不 flush 就只活在内存里，重启后又回到旧条数。
+          // 这里写的是 storage 域，不是 settings 格，所以不受「事务内不许再写 settings」那条限制。
+          void persistence.flush();
+        }
+        lastHotnessCap = capNow;
         return;
       }
       if (info.reason === 'describe-threw') {

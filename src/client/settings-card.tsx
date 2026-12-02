@@ -463,6 +463,20 @@ export const GHOST_FIELDS: ReadonlyArray<{
     writable: true,
   },
   {
+    // 不分组（整行）：说明比两个数字框长，塞进 pair 会把说明挤成窄条。
+    // 放在「历史前缀补全」分区末尾：热表就是**跨会话**的短语频次表，与上面那条
+    // 「最大历史条目」（当前会话的历史环）是两个东西，label 与 hint 都得把这层区别说清。
+    key: 'hotnessMaxEntries',
+    label: { zh: '热表条目上限', en: 'Hotness table size' },
+    hint: {
+      zh: '跨会话热度表最多留多少条短语（50–10000，默认 2000）。满了淘汰最久没再出现的那条，固定的不参与。',
+      en: 'How many phrases the cross-session hotness table keeps (50-10000, default 2000). When full it drops the phrase you have not typed for the longest; pinned entries are exempt.',
+    },
+    kind: 'number',
+    section: 'history',
+    writable: true,
+  },
+  {
     key: 'wordAccept',
     label: { zh: '逐词采纳', en: 'Word-by-word accept' },
     hint: {

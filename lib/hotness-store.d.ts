@@ -69,7 +69,14 @@ export interface HotnessPersistence {
  * 打开持久域、恢复历史频次、注册卸载兜底。
  * @returns hotness 供 index.ts 消费事件 / 取快照；persistence 供回合结束 flush。
  */
-export declare function setupHotnessPersistence(ctx: Context): {
+export declare function setupHotnessPersistence(ctx: Context, 
+/**
+ * 热表条目数上限的**求值器**（设置项 `hotnessMaxEntries`）。
+ * 省略时热表退回 `HOT_TABLE_MAX_ENTRIES`，落盘截断与脏标记护栏也按同一个数走。
+ */
+limits?: {
+    readonly maxEntries?: () => number;
+}): {
     hotness: HotnessTable;
     /** 忽略表（「别再给我补这句」）；`index.ts` 用它推载荷与回推忽略列表。 */
     forget: ForgetTable;
