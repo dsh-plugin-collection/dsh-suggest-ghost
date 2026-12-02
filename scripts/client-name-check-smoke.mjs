@@ -95,6 +95,28 @@ const nameErrors = (cwd) => {
   return [...strict, ...argType];
 };
 
+// ── 0. 语法类错误：它会让后面所有语义判据**静默失效** ──────────────────────
+// 2026-12-02 实测到的洞：往 GHOST_FIELDS 里插字段时切错边界，`settings-card.tsx` 出现
+// TS1136（Property assignment expected）。后果不是"多报一条错"，而是**这个文件的语义检查
+// 整轮停止**——于是下面第 1 组（未定义标识符）全绿、第 2 组的注入自证反而红了（删掉 import
+// 后 tsc 一声不响）。也就是说：这道闸的"活着"证据差点被当成"闸坏了"，而真问题（语法错误
+// 让语义判据集体失明）反而没人报。所以语法类必须单独一组，且排在最前面。
+run('src/client/** 没有语法类错误（TS1xxx：它会让本文件的全部语义判据静默失效）', () => {
+  const dir = process.cwd();
+  if (!existsSync(join(dir, 'node_modules', '.bin', 'tsc'))) {
+    throw new Error(`${dir} 下没有 tsc（软链没建？）`);
+  }
+  let out = '';
+  try {
+    out = execFileSync(join(dir, 'node_modules', '.bin', 'tsc'), ['-p', CONFIG, '--noEmit', '--jsx', 'react-jsx'],
+      { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (error) {
+    out = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+  }
+  const syntax = out.split('\n').filter((line) => /error TS1\d{3}:/.test(line));
+  assert.deepEqual(syntax, [], `语法错误会让该文件的语义检查整轮停止，下面各组因此不可信：\n${syntax.slice(0, 5).join('\n')}`);
+});
+
 // ── 1. 真产物：未定义标识符必须为 0 ───────────────────────────────────────
 run('src/client/**.tsx 没有未定义标识符与签名错（TS2304/2552/2339/2554/2551 = 0，TS2345 无新增）', () => {
   const hits = nameErrors(process.cwd());
