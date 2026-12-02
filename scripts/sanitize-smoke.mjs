@@ -48,6 +48,18 @@ assert.equal(shouldFilterSuggestion('a'), true); // 单字符
 assert.equal(shouldFilterSuggestion('。'), true); // 纯标点
 assert.equal(shouldFilterSuggestion('no suggestion for now'), true); // 套话
 assert.equal(shouldFilterSuggestion('An error occurred during the build.'), true); // 错误复述
+
+// —— 中文元回答（Gitea #208）：提示词强制 OUTPUT LANGUAGE，模型会把「reply with
+//    nothing」翻译成一句拒绝，而 META_RE 五个备选全是英文 ⇒ 这句拒绝被当成建议
+//    发布，Tab 会把「(无建议)」写进草稿。判据必须是**整串等值**，见 sanitize.ts 的
+//    META_CJK_RE 注释（子串会连「刚才那个（无建议）是什么」这种真实追问一起杀掉）。
+for (const refused of ['(无建议)', '（无建议）', '无建议', '没有建议', '暂无建议', '无补充', '无需补充', '不用补充']) {
+  assert.equal(shouldFilterSuggestion(refused), true, `中文拒绝语没被过滤：${refused}`);
+}
+// 反例：关于拒绝语的讨论**不许**被杀（这条是子串实现最容易被顺手改回去的地方）
+for (const discussing of ['刚才那个（无建议）是什么', '无建议是什么意思', '为什么显示无建议']) {
+  assert.equal(shouldFilterSuggestion(discussing), false, `误杀了关于拒绝语的追问：${discussing}`);
+}
 assert.equal(shouldFilterSuggestion('thanks for asking!'), true); // 感谢
 assert.equal(shouldFilterSuggestion('Let me look into that for you'), true); // 助手口吻
 assert.equal(shouldFilterSuggestion('What about the tests?'), true); // 提问
