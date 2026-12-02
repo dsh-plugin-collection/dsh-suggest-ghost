@@ -90,6 +90,17 @@ All notable changes to this project will be documented in this file.
   子串过滤会连这条真实追问一起杀掉。判据：`sanitize-smoke` 与 `completion-answer-filter-smoke`
   各补中文正例与反例，先跑在改前产物上确认红再修；`sanitize-monotonic-smoke` 的模块头锚点表
   当场抓到插入 40 行顶偏的 13 处 `L行:标记`。
+- **幽灵消失的那一帧不清提示行 ⇒ 提示行与失败指示叠成一行**（Gitea #212，真 Chromium 实测）。
+  `render()` 里 `setKeyHint(null)` 排在四条早退**之后**，而 `content === null` 那条早退只
+  `overlay.hide()` 就 `return` 了——于是「没有幽灵」与「提示行还挂着」同时成立，两者都是
+  `top:0`，屏幕上输入框上方出现一行互相穿插的糊字。修法不是把清空挪到帧首（那一版会把
+  「幽灵没变化」那一帧的提示也清掉，#157 的老 bug 换形态回来），而是**四条无幽灵早退各自清**：
+  `content/base 为空`、`key 为空`、`输入框未挂载`、`非编辑器形态`；`shown.key === key`
+  那一支**不许清**，并由判据钉住。两处声称「互斥是结构性的、天然不会叠在一起」的注释已被
+  实测证伪，改成带出处的更正。
+  判据两半：`key-hint-smoke` 26/26（含两个方向的可证伪实测）+ `key-hint-geom-e2e` 新增 ③f
+  （修后 `hintExists:false` PASS / 基线 `hintExists:true` FAIL，各自全新沙箱 home）。
+
 
 
 

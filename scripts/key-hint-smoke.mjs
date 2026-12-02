@@ -21,7 +21,12 @@
  */
 // 直读 `src/`（`--experimental-strip-types`）：`build.mjs` 只把 `src/client/index.ts`
 // 打成 `lib/client.js`，独立模块不在产物里，与 `keyspec-smoke.mjs` 同款口径。
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { keyHintText } from '../src/client/key-hint-text.ts';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** @type {{name:string, fn:()=>boolean, detail:()=>string}[]} */
 const cases = [];
@@ -128,6 +133,54 @@ test('en + llm：another 出现且不出现 →',
 
 test('DOM 钩子稳定（取证脚本据此纯读 DOM）',
   () => true, () => 'n/a');
+
+
+// ── 7. 提示行的**生命周期**（Gitea #212）：形状判据 ─────────────────────
+//
+// 真 Chromium 实测到的缺陷：幽灵消失的那一帧不清提示行，于是「没有幽灵」与
+// 「提示行还挂着」同时成立，而失败指示与提示行都是 `top:0` ⇒ 两行小字叠成一行。
+// 本文件按自己的口径只做纯函数/静态判定，节点行为留给真宿主取证——所以这一组是
+// **形状判据**，配套的行为对照在盒子里量（PR 附读数），两者一起才算数。
+{
+  const src = readFileSync(join(root, 'src/client/index.ts'), 'utf8');
+  const start = src.indexOf('if (content === null || base === null) {');
+  const endAnchor = src.indexOf('shown = { key, content, base };');
+  test('render() 的区域锚点还在（锚点漂了这组就失去意义）',
+    () => start > 0 && endAnchor > start, () => `start=${start} end=${endAnchor}`);
+  const region = endAnchor > start ? src.slice(start, endAnchor) : '';
+
+  const mustClear = [
+    ['content/base 为空', 'if (content === null || base === null) {'],
+    ['key 为空', 'if (key === null) {'],
+    ['输入框未挂载', 'if (composerNow === null) {'],
+    ['非编辑器形态', 'if (composerNow !== validatedComposer) {'],
+  ];
+  for (const [name, anchorText] of mustClear) {
+    test(`早退「${name}」清了提示行`, () => {
+      const a = region.indexOf(anchorText);
+      if (a < 0) return false;
+      const r = region.indexOf('return', a);
+      if (r < 0) return false;
+      return region.slice(a, r).includes('setKeyHint(null)');
+    }, () => `块起点=${region.indexOf(anchorText)}，块内没找到 setKeyHint(null)`);
+  }
+
+  // 反向对照：幽灵还在屏上的那一帧**不许清**——「帧首清空 + 后面重设」那版就是
+  // 清了之后不再重设，提示行变成完全不显示（#157 老 bug 换形态）。
+  test('★ 反向对照：「key 未变化」那一支不许清提示行（幽灵还在屏上）', () => {
+    const a = region.indexOf('if (shown !== null && shown.key === key) return;');
+    if (a < 0) return false;
+    const lineEnd = region.indexOf('\n', a);
+    return !region.slice(a, lineEnd).includes('setKeyHint(null)');
+  }, () => '这一支被加了清空 ⇒ 无变化的帧会把还该显示的提示行抹掉');
+
+  test('「结构性互斥」那句已改成带出处的更正', () => {
+    const at = src.indexOf('#165：失败指示注册在');
+    if (at < 0) return false;
+    const slot = src.slice(at, at + 900);
+    return slot.includes('#212') && !/^\s*\/\/ 两者互斥是结构性的/m.test(slot);
+  }, () => '槽位注释还在把互斥说成天然成立');
+}
 
 let failed = 0;
 for (const c of cases) {

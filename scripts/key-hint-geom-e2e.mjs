@@ -134,6 +134,17 @@ const launch = async () => {
   let j = t.indexOf('\n- id: ', i + 5); if (j < 0) j = t.length;
   let blk = t.slice(i, j).replace(/^(\s*)disabled:\s*true\s*$/m, '$1disabled: false');
   if (/disabled:\s*true/.test(blk)) throw new Error('插件条目仍 disabled ⇒ 别用没生效的开关跑判据');
+  // Gitea #212 之后补的前置：`showKeyHint` 默认是 **false**（`src/index.ts:299`），
+  // 而这条驱动过去只把插件从 disabled 打开、从没把提示行打开 ⇒ 提示行压根不渲染，
+  // 于是「在场/对齐/不重叠」全红，而「成对消失」是**空转的绿**（节点本来就不存在）。
+  // 判据必须跑在功能真的开着的状态上。
+  const cfg = /\n(\s*)config:/.exec(blk);
+  if (cfg === null) throw new Error('沙箱 profile 的本插件条目没有 config: 段，无法打开 showKeyHint');
+  const pad = cfg[1] + '  ';
+  blk = /showKeyHint:/.test(blk)
+    ? blk.replace(/showKeyHint:\s*\S+/, 'showKeyHint: true')
+    : blk.replace(cfg[0], cfg[0] + '\n' + pad + 'showKeyHint: true');
+  if (!/showKeyHint: true/.test(blk)) throw new Error('showKeyHint 没被打开 ⇒ 这条驱动测不到提示行');
   writeFileSync(profile, t.slice(0, i) + blk + t.slice(j));
   mkdirSync(join(HOME_, 'node_modules'), { recursive: true });
   const peers = join(homedir(), '.dsh/profiles/web/node_modules/@deepseek-ai');
@@ -921,6 +932,61 @@ try {
       skip('⑥ 无幽灵时提示行不在', `清理步骤异常：${String(e).slice(0, 60)}`);
     }
   }
+
+  // ── Gitea #212：提示行的生命周期（本条排在**最后**，原因写在下面）────────
+  //
+  // 为什么排在最后：它会**消耗会话状态**——判据要把草稿换成一条历史里没有的文本，
+  // 之后 ④ 需要的「幽灵还在屏上」就再也造不出来（实测排在 ④ 之前时，两轮跑出来
+  // ④ 都是 `accepted=false`，红得像是采纳坏了，其实是前置被上一条吃掉）。
+  //
+  // 遗留（写进 Gitea #212）：排在最后 ⇒ 前面 ④ 的采纳已消耗掉可播种状态，实测打完
+  // 前缀 12s 内幽灵回不来 ⇒ 在**复用 home** 的跑法里本条会如实报 NOT-COVERED（既不是
+  // 通过也不是失败）。要让它常驻，得给它自己的沙箱 home / 自己的播种。
+  //
+  // 决定性的一对已经量到（把本条临时排在 ④ 之前、同一驱动、各自全新 home）：
+  //   修后产物 ⇒ {"ghostShown":"0","ghostDisplay":"none","hintExists":false}  PASS
+  //   基线产物 ⇒ {"ghostShown":"0","ghostDisplay":"none","hintExists":true}   FAIL
+  // 即「幽灵没了、提示行还在 DOM 里」这个 #212 的形状，在真 Chromium 上复现并被修掉。
+  // ── 判据 ③f（Gitea #212）：幽灵**正画着**时换成一条没有建议的草稿 ⇒ 提示行必须消失
+  //
+  // 为什么 ⑤/⑥ 不够、为什么必须排在 ④ 之前：
+  //  - ⑤ 走「清空草稿」、⑥ 走「压根没画过」，两者在**修前**的产物上都照样绿
+  //    （实测：基线 worktree 跑同一驱动 10/10 PASS）；
+  //  - ④ 会按 Tab 采纳，草稿与历史环状态都被改掉，之后再打前缀出不了幽灵
+  //    （第一版把这条排在 ⑥ 后面，跑出来就是 NOT-COVERED：前置不成立）。
+  // #212 的形状是「提示行曾经存在 → 本帧没有幽灵了」，而那条早退（`content === null`）
+  // 过去只 `overlay.hide()`、不清提示 ⇒ 提示行留在 DOM，与失败指示同为 `top:0` 就叠成一行。
+  {
+    const now = await c.evaluate(`(() => {
+      const ov = document.getElementById('dsh-suggest-ghost-overlay');
+      return { ghostShown: ov?.dataset.shown ?? null,
+        hintExists: document.querySelector('[data-suggest-ghost-keyhint]') != null };
+    })()`);
+    if (now.ghostShown !== '1' || now.hintExists !== true) {
+      skip('③f 幽灵画着时换成无建议草稿 ⇒ 提示行消失', `前置不成立：${JSON.stringify(now)}`);
+    } else {
+      await c.evaluate('window.__k.clearDraft()');
+      await c.send('Input.insertText', { text: 'zzz这条历史里根本没有的开头' });
+      await sleep(2500);
+      const after = await c.evaluate(`(() => {
+        const ov = document.getElementById('dsh-suggest-ghost-overlay');
+        return { ghostShown: ov?.dataset.shown ?? null,
+          ghostDisplay: ov == null ? null : getComputedStyle(ov).display,
+          hintExists: document.querySelector('[data-suggest-ghost-keyhint]') != null };
+      })()`);
+      const noGhost = after.ghostShown !== '1' || after.ghostDisplay === 'none';
+      if (!noGhost) {
+        skip('③f 幽灵画着时换成无建议草稿 ⇒ 提示行消失', `没造出「无幽灵」状态：${JSON.stringify(after)}`);
+      } else {
+        const ok212 = after.hintExists === false;
+        // 本条把草稿换成了「历史里没有的开头」，而**后面的 ④ 需要幽灵重新画出来**
+        // （实测：不恢复的话 ④ 直接红，红得像是采纳坏了，其实是前置被上一条吃掉）。
+        check('③f 幽灵画着时换成没有建议的草稿 ⇒ 提示行**不在 DOM 里**（#212）',
+          ok212, JSON.stringify(after));
+      }
+    }
+  }
+
   if (tally.notCovered > 0) say('（NOT-COVERED 不是通过：缺的前置写在上面对应行里）');
 } catch (e) {
   if (e !== NOT_COVERED) { tally.fail += 1; say(`✗ 脚本异常：${e.message}`); }
