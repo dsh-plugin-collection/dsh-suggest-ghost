@@ -15,10 +15,10 @@
  * | --- | --- | --- |
  * | 围栏**头**行剥离 | L74:FENCE_HEAD_BACKTICK / L75:FENCE_HEAD_TILDE | 锚在 `^`：帧开头若干字符就是全部依据 |
  * | 控制序列/控制符/双向覆盖符剥离 | L68:ESCAPE_RE L67:CONTROL_RE L70:BIDI_RE | 逐字符删除；删完仍是终态删除结果的前缀 |
- * | **已闭合**空白段 `\s+` 折叠 | L344:collapseClosedWhitespace | 折叠成单个空格与后文无关；未闭合尾段扣住 |
+ * | **已闭合**空白段 `\s+` 折叠 | L386:collapseClosedWhitespace | 折叠成单个空格与后文无关；未闭合尾段扣住 |
  * | **头**引号串剥离 | L80:QUOTE_HEAD_RE | 同锚 `^`；终态只可能剥得更多，不会少剥 |
- * | 首部 `trimStart` | L452:trimStart （prefixSafeClean 内联） | 前导空白终态必被 `trim()` 去掉 |
- * | 草稿回显的**头锚**一支 | L384:prefixSafeStripEcho | `startsWith(draft)` 一旦成立就不会翻转 |
+ * | 首部 `trimStart` | L468:trimStart （prefixSafeClean 内联） | 前导空白终态必被 `trim()` 去掉 |
+ * | 草稿回显的**头锚**一支 | L426:prefixSafeStripEcho | `startsWith(draft)` 一旦成立就不会翻转 |
  *
  * ### B. finalOnly —— 只能在终帧成立（`prefixSafeClean()` 一律不判，只**扣住**尾巴）
  *
@@ -27,16 +27,16 @@
  * | 1 | 围栏**尾**行 | L77:FENCE_TAIL_BACKTICK L78:FENCE_TAIL_TILDE （在 L90:stripFenceTail） | 尾锚命中「本帧最后一行」，但下一帧可能是新一行开头 → 终态不剥 → 反例① 围栏尾行误剥 |
  * | 2 | 尾引号串 | L82:QUOTE_TAIL_RE | `hi"` 帧里剥掉，终态 `hi" there` 又把引号还回来 |
  * | 3 | `trim()` 的尾随空白 | L114:.trim(); （另见 L117:.trim(); ） | 尾随空白会不会被后文接上，是全长信息 |
- * | 4 | `>200` 过长丢弃 | L180:SUGGESTION_MAX_CHARS / L200:SUGGESTION_MAX_CHARS | 帧永远 ≤200 → 中途一律放行，反例② |
- * | 5 | 尾问句 | L164:QUESTION_TAIL_RE （在 L185:QUESTION_RE.test 使用） | `[?？]\s*$` 需要「句子到此为止」 |
- * | 6 | 绝对量门限 `<40` | L269:CONVERSATION_MIN_CHARS | 短帧一律不到 40 字 → 判放行，反例②另一半 |
- * | 7 | 草稿 ×3 比值 | L274:CONVERSATION_RATIO_TRIGGER | 分子是本帧长度而非终态长度 → 中途判低倍率放过 |
- * | 8 | 回显窗口 `idx < 全长*0.3` | L296:completion.length * 0.3 | 窗口按全长算，帧里算窄 → 反例③ 按总长误判 |
+ * | 4 | `>200` 过长丢弃 | L217:SUGGESTION_MAX_CHARS / L217:SUGGESTION_MAX_CHARS | 帧永远 ≤200 → 中途一律放行，反例② |
+ * | 5 | 尾问句 | L206:QUESTION_TAIL_RE （在 L227:QUESTION_RE.test 使用） | `[?？]\s*$` 需要「句子到此为止」 |
+ * | 6 | 绝对量门限 `<40` | L285:CONVERSATION_MIN_CHARS | 短帧一律不到 40 字 → 判放行，反例②另一半 |
+ * | 7 | 草稿 ×3 比值 | L284:CONVERSATION_RATIO_TRIGGER | 分子是本帧长度而非终态长度 → 中途判低倍率放过 |
+ * | 8 | 回显窗口 `idx < 全长*0.3` | L322:completion.length * 0.3 | 窗口按全长算，帧里算窄 → 反例③ 按总长误判 |
  * | 9 | `maxChars` 词边界截断 | L133:text.slice 起的 end 取舍 | `lastSpace` 要等前 maxChars 个字符收全 |
  *
  * `prefixSafeClean()` 是**可以**每帧跑的极大子集；表 B 的判据一律改成「把可能被终态改写的
- * 最短尾段扣住不输出」（L320:withholdFenceTail / L405:withholdPartialEscape /
- * L414:withholdTrailingQuotesAndWs）。代价是尾巴晚一帧出现，远便宜过「先少显示再长回来」。
+ * 最短尾段扣住不输出」（L362:withholdFenceTail / L447:withholdPartialEscape /
+ * L456:withholdTrailingQuotesAndWs）。代价是尾巴晚一帧出现，远便宜过「先少显示再长回来」。
  * 扣住必须发生在删控制符**之前**：`\n` 本身是 C0 控制符，删掉之后「哪一行是最后一行」就没了。
  *
  * @module dsh-suggest-ghost/sanitize

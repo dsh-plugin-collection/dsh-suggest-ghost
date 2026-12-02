@@ -109,6 +109,15 @@ run('两个条件必须同时满足：比值高但绝对量不足 → 放行', (
 
 run('既有语义过滤仍然生效（META / ERROR_ECHO / 超 200 字）', () => {
   assert.equal(shouldFilterCompletionFor('no suggestion for now', '草稿开'), true);
+  // Gitea #208：续写支同样漏中文拒绝语（调用点在 `src/inline.ts`）。两支共用同一条
+  // CJK 判据，不许各拼一份正则。
+  for (const refused of ['(无建议)', '无建议', '（没有建议）', '无需补充']) {
+    assert.equal(shouldFilterCompletionFor(refused, '帮我看看这段代码'), true, `续写支没过滤中文拒绝语：${refused}`);
+    assert.equal(shouldFilterCompletion(refused), true, `shouldFilterCompletion 没过滤中文拒绝语：${refused}`);
+  }
+  for (const discussing of ['刚才那个（无建议）是什么', '无建议是什么意思']) {
+    assert.equal(shouldFilterCompletionFor(discussing, '帮我看看这段代码'), false, `续写支误杀追问：${discussing}`);
+  }
   assert.equal(shouldFilterCompletionFor('An error occurred during the build.', '草稿开'), true);
   assert.equal(shouldFilterCompletionFor('长'.repeat(201), '草'.repeat(5)), true);
 });
