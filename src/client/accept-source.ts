@@ -75,6 +75,22 @@ export interface AcceptSourceInput {
   readonly paintedContent: PaintedContent;
   /** 即将写入的采纳目标文本（`acceptTarget(content)` / `buildFullAccept(...)` 的结果）。 */
   readonly accepted: string;
+  /**
+   * 写入粒度。默认 `'full'` = 一次写入整条建议。
+   *
+   * `'chunk'` = 逐词采纳：一次只写入屏幕上那句的**一个前缀片段**。
+   * 两种粒度下的「同源」不是同一个命题，必须分开判：
+   *  - `full`  ⇒ 要写入的那句**以画的那句收尾**（草稿在前，后缀接在后）；
+   *  - `chunk` ⇒ 要写入的新增字符**是画的那句的前缀**（`paintedText.startsWith(chunk)`）。
+   *
+   * ⚠️ #185 的成因就是把前者当成两支通用：逐词支写入的是 `draft + chunk`，
+   * 它永远不可能以整条后缀收尾（除非后缀恰好只有一个片段），于是每次按 `→` 都被判
+   * `painted-mismatch`、一个字符都不写。注释里那句「`buildWordAccept` 的结果必然以
+   * `full` 收尾」是**假前提**——它只以 `chunk` 收尾。
+   */
+  readonly mode?: 'full' | 'chunk';
+  /** `mode === 'chunk'` 时必填：本次要写进去的那段新增字符。 */
+  readonly chunk?: string;
 }
 
 /** 判定的结果（`reason === null` 才是通过）。 */
@@ -101,6 +117,10 @@ export interface AcceptSourceVerdict {
  *     只做 `includes` 会被「草稿里恰好也有这段字」骗过。这里用「从末尾往前对」的
  *     判据：`accepted.endsWith(painted)`。空串（没画出任何字符）一律不同源。
  *
+ * `mode: 'chunk'`（逐词采纳）时第 3 条换成前缀版：`paintedText.startsWith(chunk)`
+ * 且 `accepted.endsWith(chunk)`。第 1、2 条**一字不变**——逐词同样不许照一条屏幕上
+ * 看不见的文本写字，这是 #166 的本意，放宽判据不等于修 #185。
+ *
  * @param input - 三份值全部由调用方在同一时刻取出（见 `index.ts` 的采纳支）。
  */
 export function acceptSourceVerdict(input: AcceptSourceInput): AcceptSourceVerdict {
@@ -110,6 +130,20 @@ export function acceptSourceVerdict(input: AcceptSourceInput): AcceptSourceVerdi
   // 两者都放弃，但理由分开记：现场排查时「没画」与「画错」的下一步完全不同。
   if (input.paintedText === null) return { allow: false, reason: 'not-painted', paintedChars, acceptedChars };
   if (input.paintedText === '') return { allow: false, reason: 'painted-mismatch', paintedChars, acceptedChars };
+  if (input.mode === 'chunk') {
+    // 逐词粒度：屏幕上必须有这句，且这次要写进去的那段必须是它的**前缀**。
+    // 「前缀」而不是「包含」是刻意的——`includes` 会被「草稿里恰好也有这段字」骗过，
+    // 那正是 #166 要防的形状（判据由 tab-ownership-smoke 的「后缀只出现在中间不算同源」钉住）。
+    const chunk = input.chunk ?? '';
+    if (chunk === '' || !input.paintedText.startsWith(chunk)) {
+      return { allow: false, reason: 'painted-mismatch', paintedChars, acceptedChars };
+    }
+    // 传入的 chunk 与实际要写入的那句必须自洽，否则判据比的是空气。
+    if (!input.accepted.endsWith(chunk)) {
+      return { allow: false, reason: 'painted-mismatch', paintedChars, acceptedChars };
+    }
+    return { allow: true, reason: null, paintedChars, acceptedChars };
+  }
   if (!input.accepted.endsWith(input.paintedText)) {
     return { allow: false, reason: 'painted-mismatch', paintedChars, acceptedChars };
   }
