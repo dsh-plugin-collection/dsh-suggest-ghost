@@ -31,6 +31,10 @@ All notable changes to this project will be documented in this file.
   「未定义标识符」那组**照样全绿**（该文件的语义检查整轮没跑），反倒是它的注入自证红了
   ——删掉 import 后 tsc 一声不响。真问题被当成了"闸坏了"。现补第 0 组专盯 `TS1xxx`，
   并验证过可证伪（注入 `const brokenSyntax = { ;` 必红）。
+- **`client-name-check-smoke` 的红法**：在 worktree（本仓规定的开发场地，`docs/gitea-workflow.md` §4）里跑它，
+  三条判据全红，报的都是「…下没有 tsc（软链没建？）」——与真缺陷同形，读的人会以为代码坏了。现在环境
+  不满足走 `⚪ NOT-COVERED`（退出码 0，收尾明写「这不是通过」并给出拿到覆盖的办法）；可证伪性实测保留：
+  在有 node_modules 的目录里删掉 `bindingTableFor` 的 import，仍然红两条。
 
 
 ## [0.12.0] - 2026-11-30
