@@ -29,10 +29,9 @@
 
 import type {} from '@deepseek-ai/dsh-client-ui-conversation';
 import type { Context } from '@deepseek-ai/cordis';
-import type { SuggestGhostProjection, SuggestGhostSuggested } from '../domain.js';
 // `hashText32` 经 `./history.js` 的 re-export 取（它不是本地再算一遍）：宿主用摘要对齐
 // 「用户眼前那条」，而本文件在浏览器里跑 ⇒ 两个运行时必须逐字同值，唯一保证是同一份源码。
-import { clearNormalizeCache, commonPrefixLength, extractHistory, hashText32, historySuggestion, normalizeForMatch, stripCommandPrefix } from './history.js';
+import { clearNormalizeCache, commonPrefixLength, hashText32, historySuggestion, normalizeForMatch, stripCommandPrefix } from './history.js';
 import {
   acceptTarget,
   buildFullAccept,

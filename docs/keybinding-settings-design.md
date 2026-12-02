@@ -245,6 +245,13 @@ export function ownerOfKey(table: BindingTable, event: KeyFacts): Action | null;
 
 ### 3.5 设置页：新分区 `keybinds`，把散在三个分组里的键位收拢
 
+> ⚠️ **本节已被 §10 推翻**（合并后用户看了实际界面提的排版问题）。
+> 具体失效的两条：**(a)** 「分区顶部加一行当前生效摘要」——那行长句已删，改成行内状态
+> `已关闭` / `不接管` / `同键`；**(b)** 本节把 `showKeyHint` 归进 keybinds，现已回到「外观」。
+> 分组也不再按本节的手排，而是由 `KEY_TABLES` 投影。
+> **本节保留**是因为它记录了"为什么要有键位分区"这个原始判断，那一条没变；
+> 照着本节实现之前先读 §10。
+
 `wordAccept` 现在在「历史前缀补全」区（[settings-card.tsx:379](../src/client/settings-card.tsx#L379)）、
 `showKeyHint` 在「外观」、`acceptKey` / `regenKey` 在「LLM」。用户问「我要改键」时得翻三个区。
 
@@ -362,6 +369,9 @@ export function ownerOfKey(table: BindingTable, event: KeyFacts): Action | null;
 ## 6. 验收
 
 ### 6.1 冒烟（每条都要**变异自证**：把判据删掉，断言必须红）
+
+> ⚠️ 本节是**实现前的计划**，实际落点与命名有出入（脚本合并、判据搬家、新增两条闸）。
+> 以 §10.3 的表为准；下面这张表保留是为了看出"计划与实际差在哪"。
 
 | 脚本 | 新增断言 |
 |---|---|

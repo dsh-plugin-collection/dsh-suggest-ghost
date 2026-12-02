@@ -1357,19 +1357,20 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
   };
 
     /**
-   * 当前这一份「生效键位」状态：两张仲裁表 + 两个开关。
+   * 当前这一份「生效键位」的**输入**：读取器 + 两个动作开关。
    *
-   * 一次算好、行状态与警告共用 —— 这样「表格里显示的状态」与「按下那一下实际发生什么」
-   * 不可能各说各话（#167 那条不变量的第三个出口，前两个是提示行与警告行）。
    * 值一律走 `fieldValue`（它已合并「未保存的编辑优先于快照」），布尔项是 'true'/'false' 串。
+   * ⚠️ 这里**不**返回仲裁表：表由 `tableOf(which, read, switches)` 在需要它的地方现组
+   * （`keyRowState` 按字段参与的表组、`keyNotes` 按分组组）。上一版顺手返回过一份
+   * `tables: {llm, local}`，两个调用点都没用它 —— 一份没人读的状态对象摆在那里，
+   * 下一个人会以为它就是「当前状态」的权威形状，于是开始往上面加字段。
+   * 现在由 `client-name-check-smoke` 的死代码判据兜住（见该文件的「死 import」一节）。
    */
   const keyStateNow = () => {
     const read = (k: string): string => fieldValue(k).trim();
-    const switches = { word: read('wordAccept') !== 'false', regen: read('regenEnabled') !== 'false' };
     return {
       read,
-      switches,
-      tables: { llm: tableOf('llm', read, switches), local: tableOf('local', read, switches) },
+      switches: { word: read('wordAccept') !== 'false', regen: read('regenEnabled') !== 'false' },
     };
   };
 
