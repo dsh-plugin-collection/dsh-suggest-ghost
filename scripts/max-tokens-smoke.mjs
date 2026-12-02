@@ -340,6 +340,29 @@ await run('客户端：error 键至少一处消费（traceOnce suggestion-failed
     '客户端必须真的从载荷里读 error（只声明类型等于没消费）');
   assert.match(client, /noteSuggestionFailure\(/,
     '失败必须接到一次性静默指示上（否则用户仍然"看不出为什么没反应"）');
+
+  // ── Gitea #174：续写路径必须有同一个输入源，且文案不许误指成「建议」 ──────
+  const host = read('src/index.ts');
+  // 按**语义**断言，不按某一种拼法：续写收口要折成摘要、进粘性表、由 statePushOf 投影成 error。
+  assert.match(host, /auxFailure\.set\(sessionId, completionFailureSummary\(info\)\)/,
+    '续写失败/超时没把摘要记进粘性表 ⇒ 客户端诊断输入源缺失（建议路径有、续写路径没有）');
+  assert.match(host, /\.\.\.\(sessionId !== null && auxFailure\.has\(sessionId\) \? \{ error: auxFailure\.get\(sessionId\)! \} : \{\}\)/,
+    'statePushOf 必须把粘性摘要投影成 `error`：只在失败那一支写一次的话，下一次无关推送就把它抹掉了');
+  // 粘性必须**能解除**：成功一次就清，否则指示会永远挂着（比不可见更糟）。
+  assert.equal((host.match(/auxFailure\.delete\(/g) ?? []).length, 2,
+    '建议成功与续写成功两支都要清除粘性摘要（少一支 = 问题解除了指示还在）');
+  assert.match(client, /'completion-timeout'/, '客户端必须把续写超时单独分桶（否则被通用 timeout 抢走）');
+  assert.match(client, /'completion-failed'/, '客户端必须把续写失败单独分桶');
+  // 顺序陷阱：`completion timeout: …` 这句话里就含 `timeout`，通用那支若排在前面会把它抢走，
+  // 于是续写超时显示成「建议生成超时」。按源码里的**位置**判，不按注释判。
+  const fnBody = client.slice(client.indexOf('function auxFailureReason'));
+  const compOrder = fnBody.indexOf("return 'completion-timeout'");
+  const genericOrder = fnBody.indexOf("return 'timeout'");
+  assert.ok(compOrder >= 0 && genericOrder >= 0, '两支分桶少了一支');
+  assert.ok(compOrder < genericOrder, '续写超时必须排在通用 timeout 之前，否则被建议那桶抢走');
+  const noteSrc = read('src/client/failure-note.tsx');
+  assert.match(noteSrc, /'completion-timeout': \{/, '续写超时必须有**续写**文案，不许显示「建议生成失败」');
+  assert.match(noteSrc, /'completion-failed': \{/, '续写失败必须有**续写**文案');
   assert.match(client, /'\s*suggestion-failed': null,/,
     'suggestion-failed 必须登记进 traceGates（否则 traceOnce 的理由闸没有槽位）');
 });

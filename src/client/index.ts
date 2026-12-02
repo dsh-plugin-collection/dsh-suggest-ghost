@@ -563,7 +563,18 @@ function isComposerTarget(target: EventTarget | null): boolean {
  * 分桶只按**本插件自己写死的**报文前缀/错误码命名，不依赖宿主或适配器的措辞
  * （那部分不可控，故归到 `other`）。归到 `other` 的代价只是留痕更粗，不改任何行为。
  */
-function suggestionFailureReason(message: string): string {
+/**
+ * 把 `_push.error` 那句摘要归一成**理由标签**（建议与续写共用这一处判据）。
+ *
+ * 这函数过去只服务建议路径，名字也带着那个前缀；#174 之后续写失败走同一个字段进来，
+ * 所以改名成 `auxFailureReason`：辅助调用（建议 / 续写）的失败理由，一处拼写。
+ *
+ * ⚠️ 续写那两条必须排在通用 `timeout` 之前——`completion timeout: …` 里就含
+ * `timeout` 这个词，晚一步就会被建议那桶抢走，文案跟着误指成「建议生成超时」。
+ */
+function auxFailureReason(message: string): string {
+  if (/^completion timeout\b/i.test(message)) return 'completion-timeout';
+  if (/^completion failed\b/i.test(message)) return 'completion-failed';
   if (message.includes(MAX_TOKENS_STOP_CODE)) return 'max-tokens';
   if (message.includes('reached maxOutputTokens')) return 'max-tokens';
   if (message.includes(UNSUPPORTED_EFFORT_CODE) || /reasoning[ _-]?effort/i.test(message)) return 'effort';
@@ -1736,7 +1747,7 @@ function applyBody(ctx: Context): void {
     }
   };
   /**
-   * 记一次失败（理由已由 {@link suggestionFailureReason} 归一）。
+   * 记一次失败（理由已由 {@link auxFailureReason} 归一）。
    *
    * 值未变时**不通知**：宿主的 `_push` 是省略式拼装，同一失败可能连续出现
    * （例如某一回合的后续推送仍携带同一个 error），重复通知只是让 React 白跑。
@@ -3323,7 +3334,7 @@ function applyBody(ctx: Context): void {
             ? pushed.error.trim()
             : null;
           if (pushError !== null) {
-            const reason = suggestionFailureReason(pushError);
+            const reason = auxFailureReason(pushError);
             traceOnce('suggestion-failed', reason, ` chars=${pushError.length}`);
             noteSuggestionFailure(reason);
           } else {

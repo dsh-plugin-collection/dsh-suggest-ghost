@@ -61,6 +61,27 @@ All notable changes to this project will be documented in this file.
   三条判据全红，报的都是「…下没有 tsc（软链没建？）」——与真缺陷同形，读的人会以为代码坏了。现在环境
   不满足走 `⚪ NOT-COVERED`（退出码 0，收尾明写「这不是通过」并给出拿到覆盖的办法）；可证伪性实测保留：
   在有 node_modules 的目录里删掉 `bindingTableFor` 的 import，仍然红两条。
+- **续写失败/超时对用户完全不可见，且失败摘要会被下一次无关推送抹掉**（Gitea #174 / #139）。
+  续写的四种收口（交付 / 超时 / 被抢先 / 失败）过去只有 `traceFault` 一条出口，`_push.error`
+  只由建议路径写——于是「为什么停顿后没接出下半句」在界面上与「模型确实没话说」同形。
+  现在 `onSettle` 带上收口理由与报错摘要，新增两个纯函数 `completionFailureSummary` /
+  `isCompletionFailureVisible`：`failed` 与 `timeout` 算用户可见失败，`superseded`（被新草稿
+  抢先）与 `aborted` 是常态、不推失败。载荷**复用** `error` 字段（它的文档语义本就是
+  「本次生成失败的摘要」，形态无关），但摘要带 `completion ` 稳定前缀，客户端
+  `suggestionFailureReason` 随之改名 `auxFailureReason` 并新增 `completion-timeout` /
+  `completion-failed` 两个桶——**排在通用 `timeout` 之前**，否则 `completion timeout: …`
+  会被建议那桶抢走、显示成「建议生成超时」；`failure-note` 的文案也各自分开。
+
+- **粘性摘要**：失败记进按会话的 `auxFailure`，由 `statePushOf` 现算投影成 `error`，
+  **成功一次才清除**。这不是顺手加的：先写成"失败那一支推一次就过去"时，
+  `hot-yield-smoke` 第 5 组当场抓到两个后果——指示闪一下就没了（#139 换个形态复发），
+  且每次面板刷新都白白重写一格 `_push`（#179 那族写放大）。
+
+- **三条按拼法写的判据被这次改动证明太脆**，已改成按语义断言：`pending-indicator-smoke`
+  的「onSettle 紧跟 pending.delete」（入参加了一个参数就红）与「onSettle 接到推一次状态」
+  （函数体多两行就红）、`max-tokens-smoke` 的「摘要写进 `_push.error`」（改成断言
+  记进粘性表 + 由 `statePushOf` 投影 + 两支成功都能清除）。
+
 
 
 ## [0.12.0] - 2026-11-30
