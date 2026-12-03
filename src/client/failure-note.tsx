@@ -23,9 +23,8 @@
  * 不占垂直空间、不可能压到对话正文（理由详见 `key-hint-bar.tsx` 模块注释）。
  * 用户已经两次否决了「寄生式绝对定位」与「塞进任务区」，所以这里不再自己算几何。
  *
- * 与键位提示的冲突：两者都用 `top:0`。它们**互斥**是结构性的——键位提示只在
- * 幽灵真的画出来（`overlay.isPainted`）时出现，而失败指示出现的时刻正是「没有幽灵」。
- *
+ * 与键位提示的冲突：两者都用 `top:0`，所以**同帧出现就会叠字**（Gitea #212 实测）。
+ * 互斥靠的是 `render()` 在每条「本帧没有幽灵」的早退里清掉提示行，不是靠槽位顺序，也不是天然成立。 *
  * @module dsh-suggest-ghost/client/failure-note
  */
 import { useSyncExternalStore, type ReactElement } from 'react';

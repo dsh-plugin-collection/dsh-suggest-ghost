@@ -2535,13 +2535,23 @@ function applyBody(ctx: Context): void {
         overlay.hide();
         shown = null;
       }
+      // Gitea #212：这一支**必须**清提示行。过去只收幽灵、不清提示，于是「没有幽灵」
+      // 与「提示行还挂着」同时成立——而失败指示与提示行都用 `top:0`，两行小字就叠成了
+      // 一行（真 Chromium 截图实测；DOM 读数同样抓到：shown=0 时提示文本仍在）。
+      setKeyHint(null);
       return;
     }
     // key 与 content 同步计算：content 非 null 时 key 必非 null。
-    if (key === null) return;
+    if (key === null) {
+      setKeyHint(null); // 同上一条：没有可显示的键位说明，就不许留着一行旧的
+      return;
+    }
     if (shown !== null && shown.key === key) return; // 无变化
     // 输入框在帧首已经解析过（见 `composerNow`）；这里直接用同一份，不重复查询。
-    if (composerNow === null) return; // 输入框尚未挂载，等待下次通知
+    if (composerNow === null) {
+      setKeyHint(null); // 输入框都没挂上，提示行更不该独自留在屏幕上
+      return; // 输入框尚未挂载，等待下次通知
+    }
     // ── 非编辑器形态一律不出幽灵 ────────────────────────────────────────────
     // 宿主在无工作区/会话不可写时会把 composer 换成「选择一个工作区开始」这类
     // **触发器按钮**：源码里 `editor: workspaceTrigger ? null : editor`，编辑器
@@ -2560,6 +2570,7 @@ function applyBody(ctx: Context): void {
         overlay.hide();
         shown = null;
       }
+      setKeyHint(null); // 非编辑器形态：幽灵不画，提示行也不留（#212 同一条判据）
       return;
     }
     // ── #157 修复：走到这里说明**本帧确实有一条幽灵要画**，先把上一帧的提示清掉，
@@ -2569,7 +2580,12 @@ function applyBody(ctx: Context): void {
     // （用户实测：草稿空、无幽灵，提示行还挂着）。
     //
     // 放在这四条早退**之后**、唯一的显示点之前，既保证"没有幽灵就没提示"，
-    // 又不会像"帧首清空 + 后面重设"那样把自己刚设的值清掉（那一版实测提示行完全不渲染）。
+    // 又不会像"帧首清空 + 后面重设"那样把自己刚设的值清掉（那一版实测提示行完全
+    //
+    // ⚠️ 但「放在早退之后」本身**不够**（Gitea #212）：早退自己也得清。上面四条
+    // `return` 现在各带一次 `setKeyHint(null)`；而 `shown.key === key` 那条**不许清**——
+    // 那一帧幽灵还挂在屏上，清了就是"帧首清空"那个老 bug 的另一种形态。
+    // 判据：`scripts/key-hint-smoke.mjs` 的「每条没有幽灵的早退都必须清」一组。不渲染）。
     setKeyHint(null);
     // 再挂一次（幂等）：本帧前半段可能已挂好，这里保证"显示"路径自身不依赖调用
     // 顺序——它是不自愈问题的最终兜底。attach() 内部短路已带 isConnected。
@@ -3964,8 +3980,10 @@ function applyBody(ctx: Context): void {
     );
     ctx.effect(() => disposeKeyHint, 'dsh-suggest-ghost: input overlay key hint');
     // #165：失败指示注册在**同一条槽位**上，`id` / `order` 与键位提示错开。
-    // 两者互斥是结构性的（键位提示只在幽灵真的画出来时出现，失败指示出现的时刻
-    // 正是没有幽灵），所以天然不会叠在一起；用不同 id 只是让 DOM 里可分辨。
+    // ⚠️ 下一句原先写的是「两者互斥是结构性的，天然不会叠在一起」——已被真 Chromium
+    // 截图证伪（Gitea #212）：两者都是 `top:0`，而提示行曾在「没有幽灵」的帧里残留，
+    // 于是两行小字叠成一行。互斥靠的是 `render()` 在每条「本帧没有幽灵」的早退里清掉
+    // 提示行，不靠槽位顺序，也不是天然成立。用不同 id 只是让 DOM 里可分辨。
     const disposeFailureNote = (ctx as any).slots.inject('conversation.input.overlay', () =>
       (ctx as any).slots.register({
         name: 'conversation.input.overlay',
