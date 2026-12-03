@@ -158,6 +158,21 @@ All notable changes to this project will be documented in this file.
   实测证伪，改成带出处的更正。
   判据两半：`key-hint-smoke` 26/26（含两个方向的可证伪实测）+ `key-hint-geom-e2e` 新增 ③f
   （修后 `hintExists:false` PASS / 基线 `hintExists:true` FAIL，各自全新沙箱 home）。
+- **建议生成的失败留痕终于到得了用户侧**（Gitea #214 A）。`src/index.ts` 的
+  `suggestion failed session=…` 此前与心跳共用 `traceOps`，而 `src/trace.ts:101` 把 `traceOps`
+  定成 `traceAt('debug')`、`:61` 未设 `DSH_SUGGEST_GHOST_TRACE` 时门槛就是 `warn` ⇒ 调用点上面
+  那句「失败也留一行」只是一件默认没人看得见的事：留痕确实打了，日志里没有。现在走
+  `traceAt('warn', …)`（报文一字未动，前缀与键序照旧，`sandbox.greps` 继续命中）。
+  **只提了这一条**：入口三条 skip、`superseded` / `aborted`、三条产出行仍是 debug（#98 的降噪成果），
+  新闸 `scripts/failure-trace-level-smoke.mjs` 的 ② 与静态场景把这八条钉在"不许变吵"那一侧。
+- **续写出口表里写的 `level` 现在真的传到底**（Gitea #214 A）。`src/completion-gate.ts` 的
+  settle 段 `traceExit()` 只传 `(kind, message, every)`，而宿主注入的 `traceFault` 默认
+  `level = 'warn'` ⇒ 表里 `'superseded' / 'aborted': level "debug"` 是空头支票：沙箱实测一次
+  「改草稿把在途那份抢先」，默认门槛下就在 `console.warn` 上刷一行——而「被抢先」是每次改草稿
+  都可能命中的常态出口。补第四参后表与行为一致（入口三条一直带 level，没这个问题）。
+  副作用：`sandbox.greps` 里 `completion preempted` 现在需要 `DSH_SUGGEST_GHOST_TRACE=debug`
+  才抓得到（与同列的 `completion skip` 一致）。
+
 
 
 
