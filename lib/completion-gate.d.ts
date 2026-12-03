@@ -254,8 +254,10 @@ export interface CompletionRunDeps<T> {
      * 本模块只按「这条条目属不属于本次 controller」来清它，不接管它的生命周期。
      */
     readonly pending: Map<string, AbortController>;
-    /** 留痕出口（`src/index.ts` 注入现成的 `traceFault`，所以节流/分桶语义与全场一致）。 */
-    readonly trace: (kind: string, message: string, every: number) => void;
+    /** 留痕出口（`src/index.ts` 注入现成的 `traceFault`，所以节流/分桶语义与全场一致）。
+     *  第四参是**出口表里的级别**：`traceFault` 的默认值是 `warn`，不透传就等于把表里
+     *  `superseded` / `aborted` 那两条 `level: 'debug'` 的承诺作废（Gitea #214 A）。 */
+    readonly trace: (kind: string, message: string, every: number, level?: 'warn' | 'info' | 'debug') => void;
     /** 交付出口（缓存写入 + 推 client + 既有的 `completion generated` / `completion dropped` 留痕）。 */
     readonly deliver: (delivery: CompletionDelivery<T>) => void;
     /** 墙钟上界，默认 `COMPLETION_DEADLINE_MS`；冒烟注入几十毫秒即可离线跑到超时分支。 */
