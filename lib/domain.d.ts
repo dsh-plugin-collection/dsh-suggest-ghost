@@ -109,6 +109,7 @@ export type HotnessOp = {
     readonly op: 'complete';
     readonly sessionId: string;
     readonly draft: string;
+    readonly explicit?: boolean;
 } | {
     readonly op: 'regen';
     readonly sessionId: string;
