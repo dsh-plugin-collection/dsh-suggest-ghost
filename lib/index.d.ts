@@ -69,6 +69,7 @@ export interface PluginConfigValues {
     forgetKey: Volatile<string>;
     /** #157：幽灵显示时浮一行键位提示（默认开）。 */
     showKeyHint: Volatile<boolean>;
+    showFailureNote: Volatile<boolean>;
     regenEnabled: Volatile<boolean>;
     regenKey: Volatile<string>;
     languageMode: Volatile<string>;
@@ -242,6 +243,13 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
      * 别因为"新功能默认开更显眼"改回 true —— 那是拿存量用户的安静换新功能的曝光。
      */
     showKeyHint: z<boolean, boolean, "volatile-defined">;
+    /**
+     * 输入框上方那行「这次没出来」的提示（Gitea #214 续单）。
+     * 默认 **true**：失败不可见是 #139/#174 花力气治过的病，不该默认关掉。
+     * 关掉只影响屏幕上那行字——留痕（`suggestion-failed` / `word-abandon`）照旧打，
+     * 因为诊断面与提示面是两件事。
+     */
+    showFailureNote: z<boolean, boolean, "volatile-defined">;
     /** 采纳建议的输入框快捷键（默认 Tab）。 */
     acceptKey: z<string, string, "volatile-defined">;
     /**
@@ -518,6 +526,13 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
      * 别因为"新功能默认开更显眼"改回 true —— 那是拿存量用户的安静换新功能的曝光。
      */
     showKeyHint: z<boolean, boolean, "volatile-defined">;
+    /**
+     * 输入框上方那行「这次没出来」的提示（Gitea #214 续单）。
+     * 默认 **true**：失败不可见是 #139/#174 花力气治过的病，不该默认关掉。
+     * 关掉只影响屏幕上那行字——留痕（`suggestion-failed` / `word-abandon`）照旧打，
+     * 因为诊断面与提示面是两件事。
+     */
+    showFailureNote: z<boolean, boolean, "volatile-defined">;
     /** 采纳建议的输入框快捷键（默认 Tab）。 */
     acceptKey: z<string, string, "volatile-defined">;
     /**

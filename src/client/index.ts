@@ -1922,6 +1922,7 @@ function applyBody(ctx: Context): void {
     forgetKey: string;
     /** 键位提示开关（#157）。 */
     showKeyHint: boolean;
+    showFailureNote: boolean;
     /** #127：换一条的开关与快捷键（宿主侧 `.volatile()` ⇒ 卡片可改、即时生效）。 */
     regenEnabled: boolean;
     regenKey: string;
@@ -1991,6 +1992,7 @@ function applyBody(ctx: Context): void {
     forgetKey: 'Alt+X',
     // #157：幽灵显示时浮一行键位提示（默认开）。
     showKeyHint: false,
+    showFailureNote: true,
     regenEnabled: true,
     regenKey: 'Alt+G',
     regenPending: false,
@@ -3264,6 +3266,7 @@ function applyBody(ctx: Context): void {
             // `scripts/keybinding-registration-smoke.mjs` 的 ⑥ 逐字比对钉住）：
             // 那一道闸读的就是客户端里的字面量，写成常量会让它「找不到兜底」。
             forgetKey: typeof v.forgetKey === 'string' ? v.forgetKey : 'Alt+X',
+            showFailureNote: typeof v.showFailureNote === 'boolean' ? v.showFailureNote : true,
             showKeyHint: typeof v.showKeyHint === 'boolean' ? v.showKeyHint : false,
             regenEnabled: typeof v.regenEnabled === 'boolean' ? v.regenEnabled : true,
             regenKey: typeof v.regenKey === 'string' && v.regenKey.trim().length > 0 ? v.regenKey : 'Alt+G',
@@ -3338,8 +3341,12 @@ function applyBody(ctx: Context): void {
             : null;
           if (pushError !== null) {
             const reason = auxFailureReason(pushError);
+            // 留痕**不受开关影响**：诊断面与提示面是两件事，关掉提示不该让人查不到。
             traceOnce('suggestion-failed', reason, ` chars=${pushError.length}`);
-            noteSuggestionFailure(reason);
+            // Gitea #214 续单：关掉时不只是"不记新的"，还要把已经挂着的那行摘掉——
+            // 否则用户关了开关屏幕上还留着上一次失败的提示，比不关更误导。
+            if (settings.showFailureNote) noteSuggestionFailure(reason);
+            else clearSuggestionFailure();
           } else {
             // 只在这一格确实被重读过时才复位（`pushCellChanged`）：未变的建议格
             // 沿用的是上一次的解析结果，拿它当「这次没失败」会把指示误清。

@@ -349,7 +349,7 @@ run('★ Gitea #174：onSettle 的入参形状（四种出口都要带上理由�
   assert.match(src, /errorText/, '收口处必须把底层报错摘要一起交给 onSettle');
 });
 
-run('设置页字段集合与基线一致（共 40 项：两个推理档位、流式投递、路由继承、两个生成中指示开关、键位提示、两个提示词模板、六个键位项，以及 #190 的续写上下文上限）', () => {
+run('设置页字段集合与基线一致（共 41 项：两个推理档位、流式投递、路由继承、两个生成中指示开关、键位提示、两个提示词模板、六个键位项，以及 #190 的续写上下文上限）', () => {
   const hostSource = readFileSync(fileURLToPath(new URL('../src/index.ts', import.meta.url)), 'utf8');
   // 只截 `const EditableFields = {` 这个对象字面量本身：从起始 brace 找到它自己的
   // `};`。上一版在这里用 indexOf('/** 配置 schema') 取右边界，而源码里那句写在
@@ -417,6 +417,11 @@ run('设置页字段集合与基线一致（共 40 项：两个推理档位、�
     // 不进提示词、不改采纳语义。进 schema / live-settings 键表 / 设置卡 / 客户端解析四处，
     // 顺序与 `EditableFields` 一致（声明在 `wordAccept` 与 `acceptKey` 之间）。
     'showKeyHint',
+    // 失败提示行开关（Gitea #214 续单）。登记进基线 = 承认它同时牵动 schema / Config /
+    // FlatConfig / flattenConfig / live-settings 键表 / 设置卡 / 客户端解析与使用点。
+    // 与 showKeyHint 同形：**不**进 resolveConfig 的 raw 列表（那里只覆盖宿主侧读到的键）。
+    // 位置在 `showKeyHint` 之后——必须与 `EditableFields` 的声明顺序一致。
+    'showFailureNote',
     'acceptKey',
     // #127 两条（regen，声明在 `acceptKey` 之后、`languageMode` 之前）：**允许换一条** 与
     // **换一条快捷键**。两者都进 schema / live-settings 键表 / 设置卡 / 客户端解析四处；
