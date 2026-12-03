@@ -20,7 +20,7 @@
   index.ts 渲染幽灵（remoteSettingsScope() 适配 settings-scope.ts 的 scope 最小面）；
   keyspec.ts 是键位仲裁表（ownerOfKey / KEY_TABLES / bindingConflicts），accept-key / accept-guard / accept-source /
   yield-key 判采纳，overlay-geometry 与 completion-align 判几何与对齐，history 与 chunk 判打分与逐词切分，
-  ghost-lang 判界面语言，inline-arm-policy 是续写 armed 状态机，stream-ghost 与 pending-* 管逐帧上屏与在途指示，
+  ghost-lang 判界面语言，inline-arm-policy 是续写 armed 状态机 + 到期现场闸（#214 R2），stream-ghost 与 pending-* 管逐帧上屏与在途指示，
   ops-envelope / ops-write-queue / settings-result 走 client→host 反向通道，failure-note 是一次性失败提示，
   settings-card.tsx + styles.ts + useGhostT.ts 是那张卡片、它的样式与双语文案（键位表、已忽略列表、热度管理都在卡片里）
 
@@ -58,6 +58,48 @@ Gitea 协作流程（评论命令的正确形式与回读、分支/PR 约定、`
 内核 settings 通道的坑见 [internals-cordis-settings-pitfalls.md](./internals-cordis-settings-pitfalls.md)：
 每条按「症状 → 根因 → 正确用法 → 错误用法」写，附源码行号与 commit，并区分「已修」「待宿主
 验证」「内核契约」「仅本插件经验」四档确定性，文末是改动前后的复查清单。
+
+## 停顿续写的现场闸（Gitea #214 R2）
+
+一次成功的续写实测 19–28 秒、带最多 12000 字上下文，所以「用户早就不在这儿了还发不发」是
+一个必须回答的问题。0.5.x 之前**没有这条闸**（`grep -rn "visibilityState|activeElement|hasFocus"
+src/` 当时在续写链上 0 命中，唯一的 `document.activeElement` 读点在按键支），现在补上了，形态照
+`github/copilot.vim` / `Exafunction/windsurf.vim`：**计时器到点、真要发之前再读一次现场**——
+`if a:bufnr !=# bufnr('') || mode() !=# 'i' | return`。
+
+- **判据本体在纯模块**：`src/client/inline-arm-policy.ts` 的 `decideInlineSend(scene)`，两条理由
+  `page-hidden` / `composer-inactive` 与 armed 状态机同一套字面量；`decideInlineArm` 也在观察值里
+  吃这两格（不可见时连表都不建）。落在这里而不是内联在回调里，是为了能被 node 直接喂假读数测。
+- **读数面具名 + 可注入**：`defaultPageVisible(source)` / `defaultComposerActive(source, isComposer)`
+  照 `dsh-group-status` 的 `defaultCanPoll()` 的形状；index.ts 侧的 `inlineSceneNow()` 只负责
+  **在调用那一刻**读 DOM，两处调用点各自现读，绝不缓存 armed 时的值。
+- **读数缺省 ⇒ 放行**：`visibilityState === undefined`、没有 `document`（node 直载产物的冒烟）、
+  没有 `activeElement` 这一格，一律按「可见 + 活动」处理。扣错的代价是「停顿了却再没有续写」，
+  放行的代价只是一次多余请求——不对称，所以保守。**刻意不读 `document.hasFocus()`**：双屏上别的
+  应用抢走焦点时 `activeElement` 仍是输入框，页面照样在用户眼前。
+- **显式触发豁免**：`requestRegen`（换一条）走同一条闸但带 `explicit: true` ⇒ 恒放行。
+  口径与 VS Code（只有 `triggerKind === Automatic` 才去抖）、Zed（显式请求绕过 debounce）一致：
+  把用户明要点的那一下因为一次读数不齐而扣掉，等于把功能改成"看运气"。
+  ⚠️ **本仓没有 `Alt+\` 这个键**：显式面就是 `regenKey`，默认 **`Alt+G`**（`src/index.ts:326`
+  的 `.default('Alt+G')`、`src/client/accept-key.ts:47` 的 `DEFAULT_REGEN_KEY`）。别照着
+  工单里那句 `Alt+\` 去找一个"手动续写键"——它不存在，历史上也不存在。
+- **被拦必须留痕**：槽 `inline-fire-blocked`，带 `reason=`，进 `ROUTINE_TRACE_SLOTS` ⇒ `console.debug`
+  （正常拦截是心跳级常态证据，不是故障；摘空它=重演 #39）。
+- **判据**：`scripts/inline-fire-gate-smoke.mjs`（§0 接线 + §0-b src↔lib 分支一一对应 → §1 纯判据
+  真值表 → §2 跑 `lib/client.js` 真字节的 P1–P6，含**正控**「可见时确实发出过」→ §3 注入自证）
+  与 `scripts/render-storm-smoke.mjs` 第 7 节（armed 侧不变量）。
+  ⚠️ §2 的作用域里，**做决定的那一条链**（`decide` / `changedDimension` / `firedMatch` /
+  `initialInlineArmState` / `settleInlineTimer` / `decideInlineArm` / `decideInlineSend` /
+  `isComposerElement` / `defaultPageVisible` / `defaultComposerActive` / `inlineSceneNow`）
+  是**按顶层语句从产物文本抠出来求值的**，只有环境替身（假 document、假时钟、`writeOps` 记账）
+  是注入的。上一版把 `decideInlineSend` 从 `src` import 进来，于是把发布物里那句
+  `if (scene.pageVisible === false)` 短路成 `if (false)` 后 33 条全绿——「跑真字节」其实只跑了
+  接线。现在那支变异是 §3 的 C，它必须红（并且红在 P2）；`extractDecl` 抠不到任何一条决定函数
+  都当场算失败，**不许退回 `src` 的版本**。
+
+已知边界：**被拦下的那一次不会自动补发**（没装 `visibilitychange` 监听——那等于新增一个
+render 触发源，正是 #21 要治的东西）。这条口径连同它的取舍写在代码里：`src/client/index.ts`
+的 `inlineTriggerTimer = setTimeout(` 上面那段注释。真 GUI 里「切走再切回来有没有续写」尚未实测。
 
 ## 改代码前：哪份副本会被宿主加载
 

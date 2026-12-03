@@ -56,6 +56,16 @@ export type InlineArmObservation = {
   delayMs: number;
   /** IME 组词中：组合文本还不是最终意图，不提问。 */
   composing: boolean;
+  /**
+   * 页面此刻是否可见（`document.visibilityState === 'visible'`）。
+   *
+   * `undefined` = 读不到（没有 document / 宿主没给这一格）⇒ **视为可见**，见
+   * {@link defaultPageVisible}。这格只服务 armed 侧：不可见时连计时器都不必建
+   * （到期复核才是硬闸，见 {@link decideInlineSend}）。#214 R2。
+   */
+  pageVisible?: boolean;
+  /** 会话输入框是否是当前活动的元素。`undefined` ⇒ 视为活动。#214 R2。 */
+  composerActive?: boolean;
 };
 
 /** 一次「有效 armed」：一个待发送的 complete 请求及其身份。 */
@@ -105,7 +115,15 @@ export type InlineArmReason =
   | 'no-session'
   | 'below-min-chars'
   | 'composing'
-  | 'completion-visible';
+  | 'completion-visible'
+  /**
+   * 页面不可见（`document.visibilityState !== 'visible'`）⇒ 不建计时器 / 到期不发。#214 R2
+   */
+  | 'page-hidden'
+  /**
+   * 会话输入框不是当前活动的那个 ⇒ 不建计时器 / 到期不发。#214 R2
+   */
+  | 'composer-inactive';
 
 export type InlineArmDecision = {
   action: InlineArmAction;
@@ -174,6 +192,105 @@ const decide = (
 });
 
 /**
+ * **现场闸**（Gitea #214 R2）：页面不可见 / 会话输入框不是当前活动的那个 ⇒ 不自动发续写请求。
+ *
+ * ## 为什么判据落在这里，而不是只写在 index.ts 的回调里
+ *
+ * 0.5.x 之前这条闸**根本不存在**（`grep -rn "hasFocus|visibilitychange|document.hidden|
+ * visibilityState" src/` 在 `src/client/**` 上 0 命中），于是一次 19–28 秒、带最多 12000 字
+ * 上下文的 `complete` 会在用户早已切走的标签页里照常打出去。判据必须与 armed 调度同属一个
+ * 可被 node 直测的模块，否则它只能靠「现场看一眼日志」来确认存在。
+ *
+ * ## 时点：到期要发的那一刻，不是 armed
+ *
+ * 形态照抄 `github/copilot.vim`（`Exafunction/windsurf.vim` 同款）：
+ * `if a:bufnr !=# bufnr('') || mode() !=# 'i' | return` —— 计时器到点后再读一次现场，
+ * 已离开这个 buffer / 已不在插入模式就不发。**只在 armed 时看一眼是不够的**：
+ * armed 之后用户切走，这一发同样必须被拦。所以 `decideInlineSend` 有两个调用点：
+ * armed（省掉一张注定发不出的表，见 {@link decideInlineArm} 末段）与到期（真正的闸）。
+ *
+ * ## 显式触发豁免
+ *
+ * VS Code 只对 `triggerKind === Automatic` 去抖，Zed 明文「显式请求绕过 debounce」。
+ * 故 `explicit: true`（用户按键「换一条」，默认 `Alt+G`）恒放行：把用户明要点的那一下
+ * 因为一次读数不齐而扣掉，等于把功能改成"看运气"。
+ *
+ * ## 读数缺省 ⇒ 放行（别误伤）
+ *
+ * {@link defaultPageVisible} / {@link defaultComposerActive} 与
+ * `dsh-group-status/src/client/cross-plugin-summary.ts:73` 的 `defaultCanPoll()` 同一条口径：
+ * **读不到就当没事**——`visibilityState === undefined`、没有 `document`（node 冒烟直载产物）、
+ * 宿主把输入框换成了别的控件而 `activeElement` 那格干脆不存在，一律不扣。
+ * 扣错的代价是「停顿了却再没有续写」，而放行的代价只是一次多余的请求：不对称，所以保守。
+ *
+ * `send` 与 `reason` 是**可辨识联合**：`if (!decision.send)` 之后 `reason` 只剩两条拦截
+ * 理由，于是 armed 侧能把它原样交给 `InlineArmReason`（不是靠 `as` 硬掰）。
+ */
+export type InlineSendDecision =
+  | { readonly send: true; readonly reason: 'send' }
+  | { readonly send: false; readonly reason: InlineBlockedReason };
+
+/** 拦截理由（`send` 之外的那两条）；与 {@link InlineArmReason} 新增的两个值同一套字面量。 */
+export type InlineBlockedReason = Exclude<InlineSendReason, 'send'>;
+
+/** 现场读数（`undefined` = 读不到 ⇒ 按放行处理，见上面的口径段）。 */
+export type InlineScene = {
+  readonly pageVisible?: boolean;
+  readonly composerActive?: boolean;
+};
+
+/** 现场判据的理由：`send` = 放行。 */
+export type InlineSendReason = 'send' | 'page-hidden' | 'composer-inactive';
+
+/**
+ * 页面可见性判据（具名 + 可注入）。
+ *
+ * @param source - 任何带 `visibilityState` 的东西（宿主给的是 `document`，测试给的是字面量）。
+ *                 `undefined` / 没有这一格 ⇒ **视为可见**。
+ */
+export function defaultPageVisible(source?: { readonly visibilityState?: string } | null): boolean {
+  if (source === undefined || source === null) return true;
+  return source.visibilityState === undefined || source.visibilityState === 'visible';
+}
+
+/**
+ * 输入框活动性判据（具名 + 可注入）。
+ *
+ * 「输入框是不是当前活动的」这件事只有调用方知道（`isComposerElement` 在 index.ts），
+ * 所以这里只收 `activeElement` 与一个识别函数，不自己摸 DOM。
+ *
+ * ⚠️ 刻意**不**读 `document.hasFocus()`：本闸按工单口径只管两条——页面可见性与
+ * `activeElement`。窗口整体失焦时 `activeElement` 仍是输入框，那种「双屏上另一个应用
+ * 抢了焦点」的场景里页面照样在用户眼前，扣掉就是误伤。（把 `hasFocus` 塞进来只需一行，
+ * §1 的自证会当场抓住这种顺手加宽。）
+ *
+ * @param source - 带 `activeElement` 的东西；没有这一格 ⇒ 视为活动（别误伤）。
+ * @param isComposer - 认元素算不算本插件的输入框；不给 ⇒ 视为活动。
+ */
+export function defaultComposerActive(
+  source?: { readonly activeElement?: unknown } | null,
+  isComposer?: (el: unknown) => boolean,
+): boolean {
+  if (source === undefined || source === null) return true;
+  if (source.activeElement === undefined) return true;
+  if (typeof isComposer !== 'function') return true;
+  return isComposer(source.activeElement);
+}
+
+/**
+ * 到期复核：这一发**此刻**该不该发。
+ *
+ * 判据 = `document.hidden || !composerHasFocus`（对齐 copilot.vim 的两条件早退），
+ * `explicit: true` 一律豁免。两条同时成立时归因给 `page-hidden`（先判外层）。
+ */
+export function decideInlineSend(scene: InlineScene & { readonly explicit?: boolean }): InlineSendDecision {
+  if (scene.explicit === true) return { send: true, reason: 'send' };
+  if (scene.pageVisible === false) return { send: false, reason: 'page-hidden' };
+  if (scene.composerActive === false) return { send: false, reason: 'composer-inactive' };
+  return { send: true, reason: 'send' };
+}
+
+/**
  * 唯一的决策入口：给定状态与本次观察，返回新状态与要执行的动作为一对。
  *
  * 判定顺序（前面的命中即返回，不再往下看）：
@@ -192,6 +309,17 @@ export const decideInlineArm = (state: InlineArmState, obs: InlineArmObservation
   }
   if (obs.ghostKind === 'inline') {
     return decide(state, obs, 'cancel', 'completion-visible', null, state.suppressed);
+  }
+  // #214 R2：页面不可见 / 输入框不是当前活动的那个 ⇒ 连计时器都不必建。
+  // 排在既有理由**之后**（不改任何既有归因），但一定排在「同键 skip」之前——
+  // 现场变了而草稿没变时也要把那张注定发不出的表清掉，走 skip 会让它继续空跑。
+  const blocked = decideInlineSend({
+    pageVisible: obs.pageVisible,
+    composerActive: obs.composerActive,
+    explicit: false,
+  });
+  if (!blocked.send) {
+    return decide(state, obs, 'cancel', blocked.reason, null, state.suppressed);
   }
 
   const { ticket } = state;
