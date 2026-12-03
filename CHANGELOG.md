@@ -158,6 +158,21 @@ All notable changes to this project will be documented in this file.
   实测证伪，改成带出处的更正。
   判据两半：`key-hint-smoke` 26/26（含两个方向的可证伪实测）+ `key-hint-geom-e2e` 新增 ③f
   （修后 `hintExists:false` PASS / 基线 `hintExists:true` FAIL，各自全新沙箱 home）。
+- **「详见控制台留痕」是一句查不到的指路**（Gitea #214 续单 B）。客户端留痕
+  （`tab-abandon` / `word-abandon` / `suggestion-failed`）只有 `console.*` 一条 sink，永远进不了
+  宿主日志，而两侧共用 `[dsh-suggest-ghost][ops-trace]` 前缀 ⇒ 去宿主日志里翻的人看到同前缀
+  的行、却找不到这三条。文案改为点名**浏览器控制台**（中英两套），README 与开发文档里
+  「日志」与「浏览器控制台」两条通道也分清。
+  **顺带核清一件事并纠正了任务书里的错前提**：那三个槽**不在** `ROUTINE_TRACE_SLOTS` 里
+  （集合成员只有 push-cell / inline-arm-cancel / deferred-repaint / llm-form-guard /
+  regen-skipped / regen-requested），所以它们走 `console.warn`、默认级别本来就能看见——
+  缺陷是通道指认，不是级别，本次**既未提级也未降级**。另订正该集合说明段里
+  「降级到 `console.log`」与实现（`console.debug`）不符的一句，仅注释。
+  判据：新闸 `scripts/abandon-visibility-smoke.mjs`（25 条断言，直接执行产物里真的 `traceOnce`
+  函数体与真的常态集合；7 支判据变异 + 2 支真文件注入实测 rc=1）。
+  写闸时自查出并修掉两个没牙点：解析器漏掉裸写的 `other` 行（改为"声明数≠解析数即红"）、
+  两处永真断言。
+
 
 
 
