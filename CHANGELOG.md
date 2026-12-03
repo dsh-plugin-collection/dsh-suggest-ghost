@@ -187,6 +187,31 @@ All notable changes to this project will be documented in this file.
   都可能命中的常态出口。补第四参后表与行为一致（入口三条一直带 level，没这个问题）。
   副作用：`sandbox.greps` 里 `completion preempted` 现在需要 `DSH_SUGGEST_GHOST_TRACE=debug`
   才抓得到（与同列的 `completion skip` 一致）。
+- **连续网络类失败后，自动续写冷却 30 秒**（Gitea #214 R4）。根因是**失败不产生缓存**：
+  `cacheCompletion` 只坐在交付成功那一支之后（`src/index.ts:1827`，前面 `:1817` 遇到
+  `value.text === undefined` 就 `return`），而发前的短路要求 `cached.draft === draft`
+  （`:1736`）⇒ 出口不通时缓存永远是空的，用户每切一次会话页、每停一下手都**真的**再发一次
+  19–28 秒、最多带 12000 字上下文的请求。这条不是推演：在未修改的入库产物上量过——同一份草稿
+  连发 4 次 `complete`、每次网络类失败 ⇒ `llm.stream` 被调 6 次，一次都没被短路；成功一次之后再发
+  ⇒ 增量 0 次。
+  现在同一会话自上次成功以来累计 **2 次传输层失败**（`ETIMEDOUT` / `ECONNREFUSED` / `ECONNRESET` /
+  `ENOTFOUND` / `EHOSTUNREACH` / `ENETUNREACH` / `transport failure` / `fetch failed`）即进入
+  **30 秒**窗口，窗口内的**自动**续写直接跳过（不发模型、不占在途位）；任何一次成功立即解除。
+  形态照 Zed 的 `REQUEST_TIMEOUT_BACKOFF` + `request_backoff_active()`（"skipping them avoids
+  futile round trips"），窗口取 30 秒而非 Zed 的 10 秒：一次往返实测 19–28 秒，比单次请求还短的
+  冷却等于"一过就再撞"。**模型 400、配置错、插件自己判的 45 秒死线一律不计入**——那是配置或慢的
+  问题，熔掉只会让它更难查（判据 ⑥ 专门钉这条）。墙钟超时同样不计入：`reason==='timeout'` 没有
+  出口报文可判，判据不许猜。
+  被挡下与人工豁免各留一行 debug 级留痕（带剩余秒数与失败计数），默认门槛不出声。
+  判据：新闸 `scripts/completion-backoff-smoke.mjs`（21 组，时钟全注入、无 sleep；含正控
+  "不冷却时同一草稿真的发出过"、两侧边界 `+29_999ms 仍挡 / +30_000ms 放行`、跨会话不串、
+  4 个变异体）。传输层判据在宿主侧是一份**显式声明的临时副本**（`src/network-failure.ts`），
+  与客户端那份的一致性由 ⑧ 组用 17 串真实报文做**行为**比对（不只比字符串）——单一真源收口待做。
+  ⚠️ 已知未闭合：`complete` 载荷已支持可选 `explicit` 键（`domain.ts` + `hotness-store.ts`，
+  并给 `ops-schema-coverage-smoke` 补了"可选键也要钉"的牙——它原先 `if (field.optional) continue`，
+  任何可选键漏登记都全绿），**但客户端目前没有"手动发起续写"的入口**（`op:'complete'` 只有自动
+  那一处），所以这条豁免今天不可达，需要另单补一个手动键。
+
 
 
 
