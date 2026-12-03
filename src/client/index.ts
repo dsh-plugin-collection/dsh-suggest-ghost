@@ -52,6 +52,7 @@ import {
 import { bindingTableFor, DEFAULT_ACCEPT_KEY } from './accept-key.js';
 // Gitea #166 方案 B1：采纳前校验「浮层画的那句」与「要写入的那句」同源。
 import { acceptSourceVerdict } from './accept-source.js';
+import { auxFailureReason } from './failure-reason.js';
 import { shouldYieldKey } from './yield-key.js';
 import { alignCompletion, decideCompletionReuse, decideLlmForm, hasUserDraft } from './completion-align.js';
 import { buildOpsPayload, createSeqSource } from './ops-envelope.js';
@@ -572,27 +573,9 @@ function isComposerTarget(target: EventTarget | null): boolean {
  * ⚠️ 续写那两条必须排在通用 `timeout` 之前——`completion timeout: …` 里就含
  * `timeout` 这个词，晚一步就会被建议那桶抢走，文案跟着误指成「建议生成超时」。
  */
-function auxFailureReason(message: string): string {
-  if (/^completion timeout\b/i.test(message)) return 'completion-timeout';
-  if (/^completion failed\b/i.test(message)) return 'completion-failed';
-  if (message.includes(MAX_TOKENS_STOP_CODE)) return 'max-tokens';
-  if (message.includes('reached maxOutputTokens')) return 'max-tokens';
-  if (message.includes(UNSUPPORTED_EFFORT_CODE) || /reasoning[ _-]?effort/i.test(message)) return 'effort';
-  if (/timed? ?out|timeout|abort/i.test(message)) return 'timeout';
-  if (/must contain text only|requested a tool/i.test(message)) return 'shape';
-  if (/no model-visible transcript|configuration is required/i.test(message)) return 'config';
-  return 'other';
-}
+// 归一判据搬进了 `failure-reason.ts`（Gitea #214）：那里现在能用真实报文跑行为断言，
+// 而不是只按拼法断言桶名存在。
 
-/**
- * #165：失败摘要里的两个**稳定错误码**（与宿主侧同名，只用于留痕分桶）。
- *
- * 客户端拿到的是一段 `message.slice(0, 300)` 字符串，宿主没有把 code 一起推过来；
- * 而这两句报文由**本插件自己**产出（`src/generate.ts` 的 `MAX_TOKENS_STOP_MESSAGE`
- * 与 `isUnsupportedEffort` 的错误码），所以按它们分桶是稳定的。
- */
-const MAX_TOKENS_STOP_CODE = 'SUGGEST_GHOST_MAX_TOKENS';
-const UNSUPPORTED_EFFORT_CODE = 'UNSUPPORTED_REASONING_EFFORT';
 
 /** 光标是否位于输入框文本末尾：textarea 用 selectionStart/End，contenteditable 用 Selection API。 */
 function caretAtComposerEnd(el: HTMLElement): boolean {
@@ -2596,6 +2579,10 @@ function applyBody(ctx: Context): void {
     // 判据 `overlay.isPainted` 与 ghost 的绘制闸同源 —— 自检不合格时幽灵不画，
     // 提示行也不许单独留在那里说明一个不存在的建议。
     if (overlay.isPainted && settings.showKeyHint) {
+      // Gitea #214：屏幕上**已经有东西可看了** ⇒ 解除失败摘要。
+      // 两个理由：① 「为什么没建议」这个问题此刻已经被解答，继续挂着是噪声；
+      // ② 失败指示与提示行都在同一个 `top:0` 盒子里（#212 那对叠字），解除之后不可能再撞。
+      clearSuggestionFailure();
       setKeyHint({
         kind: content.kind,
         segments: hintSegments(bindingTableOfContent(content)),

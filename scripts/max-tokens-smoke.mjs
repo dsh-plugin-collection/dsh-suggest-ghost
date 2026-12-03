@@ -333,6 +333,8 @@ await run('客户端：PushedPayload 声明了 error 键', () => {
 
 await run('客户端：error 键至少一处消费（traceOnce suggestion-failed + 静默指示）', () => {
   const client = read('src/client/index.ts');
+  // Gitea #214：归一判据搬进了纯模块（那里能跑行为断言），所以按新位置读。
+  const reasonSrc = read('src/client/failure-reason.ts');
   assert.ok(client.includes("traceOnce('suggestion-failed'"),
     "客户端必须有一条 traceOnce('suggestion-failed', …) 留痕");
   // 消费判据：从载荷里真读了这个键，而不是只声明了类型。
@@ -351,11 +353,11 @@ await run('客户端：error 键至少一处消费（traceOnce suggestion-failed
   // 粘性必须**能解除**：成功一次就清，否则指示会永远挂着（比不可见更糟）。
   assert.equal((host.match(/auxFailure\.delete\(/g) ?? []).length, 2,
     '建议成功与续写成功两支都要清除粘性摘要（少一支 = 问题解除了指示还在）');
-  assert.match(client, /'completion-timeout'/, '客户端必须把续写超时单独分桶（否则被通用 timeout 抢走）');
-  assert.match(client, /'completion-failed'/, '客户端必须把续写失败单独分桶');
+  assert.match(reasonSrc, /'completion-timeout'/, '客户端必须把续写超时单独分桶（否则被通用 timeout 抢走）');
+  assert.match(reasonSrc, /'completion-failed'/, '客户端必须把续写失败单独分桶');
   // 顺序陷阱：`completion timeout: …` 这句话里就含 `timeout`，通用那支若排在前面会把它抢走，
   // 于是续写超时显示成「建议生成超时」。按源码里的**位置**判，不按注释判。
-  const fnBody = client.slice(client.indexOf('function auxFailureReason'));
+  const fnBody = reasonSrc.slice(reasonSrc.indexOf('function auxFailureReason'));
   const compOrder = fnBody.indexOf("return 'completion-timeout'");
   const genericOrder = fnBody.indexOf("return 'timeout'");
   assert.ok(compOrder >= 0 && genericOrder >= 0, '两支分桶少了一支');
@@ -363,6 +365,27 @@ await run('客户端：error 键至少一处消费（traceOnce suggestion-failed
   const noteSrc = read('src/client/failure-note.tsx');
   assert.match(noteSrc, /'completion-timeout': \{/, '续写超时必须有**续写**文案，不许显示「建议生成失败」');
   assert.match(noteSrc, /'completion-failed': \{/, '续写失败必须有**续写**文案');
+
+  // ── Gitea #214：网络类失败要单独成桶，文案不许是「详见控制台留痕」 ──────
+  // 实测原因：`OpenDesign transport failure: … connect ETIMEDOUT 104.21.45.58:443`
+  // 这类失败用户能查（网络/出口），但「详见控制台留痕」等于什么都没告诉他。
+  assert.match(reasonSrc, /ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND/,
+    '客户端必须认得传输层错误码（否则网络失败被折进「详见控制台留痕」那一桶）');
+  // 判**语义**不判拼法：桶名必须出现在归一函数体内，且函数体必须查传输层正则。
+  // （上一版这里写死 `return 'completion-network'`，而实现是三元表达式 ⇒ 断言红得莫名其妙。）
+  const auxBody = reasonSrc.slice(reasonSrc.indexOf('function auxFailureReason'));
+  assert.ok(/['"]completion-network['"]/.test(auxBody) && /NETWORK_FAILURE_RE/.test(auxBody),
+    '续写的网络失败必须单独成桶（且判据来自传输层正则，不是去匹配某句报文）');
+  assert.ok(/['"]network['"]/.test(auxBody), '建议侧的网络失败也必须单独成桶');
+  const netRow = /'completion-network': \{([\s\S]{0,260})\}/.exec(noteSrc);
+  assert.ok(netRow !== null && !/控制台留痕/.test(netRow[1]),
+    '网络那一行不许再写「详见控制台留痕」——那不是用户能做的事');
+  // 顺序陷阱：网络判据必须排在通用 timeout 之前，否则 ETIMEDOUT 会被 timeout 抢走
+  const body = reasonSrc.slice(reasonSrc.indexOf('function auxFailureReason'));
+  const netOrder = body.search(/['"]completion-network['"]/);
+  const toOrder = body.search(/['"]completion-timeout['"]/);
+  assert.ok(netOrder >= 0 && toOrder >= 0 && netOrder > toOrder,
+    'completion-network 必须排在 completion-timeout **之后**（`completion timeout` 是插件自己判的死线，ETIMEDOUT 是传输层）');
   assert.match(client, /'\s*suggestion-failed': null,/,
     'suggestion-failed 必须登记进 traceGates（否则 traceOnce 的理由闸没有槽位）');
 });

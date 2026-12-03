@@ -174,6 +174,17 @@ test('DOM 钩子稳定（取证脚本据此纯读 DOM）',
     return !region.slice(a, lineEnd).includes('setKeyHint(null)');
   }, () => '这一支被加了清空 ⇒ 无变化的帧会把还该显示的提示行抹掉');
 
+  // Gitea #214：新幽灵画出来就必须解除失败摘要（它同时是叠字的成因）
+  test('★ 绘制分支里解除失败摘要（有东西可看了，就别再挂着「为什么没建议」）', () => {
+    const src = readFileSync(join(root, 'src/client/index.ts'), 'utf8');
+    const at = src.indexOf('if (overlay.isPainted && settings.showKeyHint)');
+    if (at < 0) return false;
+    // 判据必须在**绘制成立**这条支上，而不是 else 里
+    const block = src.slice(at, at + 700);
+    const thenEnd = block.indexOf('} else {');
+    return thenEnd > 0 && block.slice(0, thenEnd).includes('clearSuggestionFailure()');
+  }, () => '绘制分支里没有 clearSuggestionFailure() ⇒ 摘要会一直挂着，与提示行挤在同一个 top:0 盒子里');
+
   test('「结构性互斥」那句已改成带出处的更正', () => {
     const at = src.indexOf('#165：失败指示注册在');
     if (at < 0) return false;

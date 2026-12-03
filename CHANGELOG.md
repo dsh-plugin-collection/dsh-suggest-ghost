@@ -26,6 +26,18 @@ All notable changes to this project will be documented in this file.
   已分别接在 `hotness-consume-smoke` 与 `deferred-writes-smoke` 之后；链从 72 段变 75 段。
   另两个未接线的 `key-hint-geom-e2e` / `stream-frames-dom-e2e` 不是漏，它们是**需要 `--home` 的手动取证驱动**
   （缺参数即抛），进白名单并写明原因。
+- **辅助调用的失败理由现在分得清「连不上」与「模型出错」**（Gitea #214）。
+  实测起因：屏幕上「续写生成失败（详见控制台留痕）」，而真实原因是出口链路超时
+  （`OpenDesign transport failure: … connect ETIMEDOUT 104.21.45.58:443`，5 次、3 个会话）。
+  那句话用户做不了任何事。新增 `completion-network` / `network` 两个桶，文案改成
+  「连不上模型服务，这次没续写 / 没给建议」；判据认**错误码族**而不是某句报文（换 provider 不瞎）。
+  归一逻辑同时从客户端入口搬进纯模块 `src/client/failure-reason.ts`——搬之前谁都调不到它，
+  只能按拼法断言"桶名存在"，而这次真正会坏的是**顺序**（`ETIMEDOUT` 含 `time`，
+  排在通用 `timeout` 之后就串桶）。新闸 `scripts/failure-reason-smoke.mjs`：12 条报文（第一条是从
+  live 日志抄的真实失败）+ 顺序陷阱 + 「不许匹配 provider 名字」+ 怪输入不抛。
+- **新的幽灵画出来就解除失败摘要**（Gitea #214）。两个理由：①「为什么没建议」此刻已被解答，
+  继续挂着是噪声；② 摘要与键位提示都在同一个 `top:0` 盒子里（#212 那对叠字），解除之后不可能再撞。
+
 
 
 ### 修复

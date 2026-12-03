@@ -89,6 +89,16 @@ export const FAILURE_NOTE_TEXT: Readonly<Record<string, { readonly zh: string; r
     zh: '续写生成失败（详见控制台留痕）',
     en: 'Continuation failed (see console trace)',
   },
+  // Gitea #214：网络类失败要说"连不上"，不能写「详见控制台留痕」——
+  // 用户对着那句做不了任何事，而"连不上模型服务"是他能理解也能行动的描述。
+  'completion-network': {
+    zh: '连不上模型服务，这次没续写',
+    en: 'Can’t reach the model service - no continuation',
+  },
+  'network': {
+    zh: '连不上模型服务，这次没给建议',
+    en: 'Can’t reach the model service - no suggestion',
+  },
   other: {
     zh: '建议生成失败（详见控制台留痕）',
     en: 'Suggestion failed (see console trace)',
