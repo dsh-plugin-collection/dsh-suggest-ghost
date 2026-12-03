@@ -3795,8 +3795,12 @@ export function apply(ctx: Context, config: GenerateConfig): void {
           ctx.logger.warn(`dsh-suggest-ghost: suggestion generation failed: ${message}`);
           // 同一条事实再走一遍**运行期可见**的通道：`ctx.logger` 在健康进程里不落地
           // （唯一的 exporter 只收 warn/error，且 startupLogs 只在启动失败时写盘，
-          // 见 `traceOps` 上方那段）。失败也留一行，带已知的增量画像与耗时。
-          traceOps(`suggestion failed session=${session.id} turn=${turn} in ${Date.now() - genStartedAt}ms ${message.slice(0, 200)} at=${Date.now()}`);
+          // 见 `traceOps` 上方那段）。Gitea #214 A：这一行是**故障**，按 `src/trace.ts` 文件头
+          // 的分级口径必须走 warn（= 永远打印）。此前它走 `traceOps` = `traceAt('debug')`，而默认
+          // 门槛是 `warn`（`src/trace.ts:61/101`）⇒「失败也留一行」只是一句默认没人看得见的自述。
+          // 不用 `traceFault`：上一行已把同一条事实写进 `ctx.logger`，叠上去只会让崩溃转储里
+          // 同一件事出现两遍。
+          traceAt('warn', `suggestion failed session=${session.id} turn=${turn} in ${Date.now() - genStartedAt}ms ${message.slice(0, 200)} at=${Date.now()}`);
           // 流式侧同样只关订阅：错误由下面那次 `_push`（带 error 摘要）权威送达。
           if (streaming) streamHub.cancelTurn(session.id);
           // 失败也推送：清掉残留幽灵 + 把错误摘要带给 client/设置页（可诊断）。

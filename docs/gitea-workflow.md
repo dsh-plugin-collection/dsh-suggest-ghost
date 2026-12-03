@@ -251,6 +251,28 @@ tsc -p tsconfig.client.json --listFiles | grep src/client | grep -v 'error TS' |
 ⇒ 还有一个更省事的判据：**先问"这条路径健康时该打几行"**。本仓默认配置下健康路径就是 0 行
 （#98 的设计目标），所以 0 行既可能是正常也可能是故障，**必须靠上面的状态量二选一**。
 
+### 第四次踩同一条：**用「计数为 0」当级别证据**（#214 A）
+
+同一份 live 日志里我数到 `suggestion failed` 0 次、`completion dropped` 0 次，就写成「失败发生了而日志一个字没有」。
+把同一份日志再数一遍：
+
+| 串 | 计数 | 读法 |
+|---|---|---|
+| `completion failed` | 4 | warn 级 ⇒ 出现过就一定数得到 |
+| `suggestion failed` | 0 | 当时是 debug 级 ⇒ 0 与「没发生」**同形**，它证不了任何一边 |
+| `suggestion generated` | 0 | debug 级的**正常**产出 ⇒ 0 是本来就有的形态 |
+| `completion generated` | 0 | 同上 |
+
+⇒ 两条 `generated` 也是 0，而它们不是故障。所以 **0 次同时兼容两种解释**：「被级别过滤」与「这段时间压根没发生」。
+把它当级别证据，等于在两种成因之间掷硬币——本单恰好猜对了，猜错的下一单就会去改不该改的东西。
+
+⇒ 规矩：**级别结论一律以代码为据**（`src/trace.ts` 的门槛默认值 + 那条留痕走哪个包装函数），
+要以现场为据就**自己造一次真的**：沙箱化 boot 真 `apply()` + 假 `llm` 服务，同一段场景分别在
+默认门槛与 `DSH_SUGGEST_GHOST_TRACE=debug` 下各跑一次（判据本体见
+`scripts/failure-trace-level-smoke.mjs` / `scripts/hotness-trace-level-smoke.mjs`；
+造真传输层故障另有一条 `--blackhole` 的路子，见 `scripts/dev-sandbox.mjs`）。
+**顺序必须是先正控再缺席**：`=debug` 下它出现了，才轮到「默认下没出现 ⇒ 被过滤」这句话成立。
+
 ### 再补一条同一族的第三种失效方式：**遍历方式本身能让整棵目录树隐形**
 
 「`grep -r` 搜不到」不等于「没有」。`grep -r` **不跟随符号链接**，而 `~/dsh-versions/<代次>/node_modules/@deepseek-ai/*` 的布局是**混的**：

@@ -201,6 +201,31 @@ issue #20 只记到了第 1 条的一半）：
 （第一次完整打，之后每 50 次一条带计数）——历史上 `_ops` 清空的 nested 拒绝一个进程
 刷了 372 行同样的报文，那本身就是噪声；但一次都不打就又回到静默失败。
 
+### 级别怎么分（#214 A 钉下来的口径，判据 `scripts/failure-trace-level-smoke.mjs`）
+
+`src/trace.ts` 文件头那三级只有一条判据：**这条留痕说的是「故障」还是「一切正常」**。
+
+| 级别 | 默认门槛（未设 `DSH_SUGGEST_GHOST_TRACE` ⇒ `warn`） | 装的是什么 |
+|---|---|---|
+| `warn` / `error` | **永远打印** | 故障、被拒且未能补救、可能丢数据、启动期异常 |
+| `info`（`traceNote`） | 静默 | 一次性状态迁移（apply、fiber 就位、域打开） |
+| `debug`（`traceOps`） | 静默 | 每次事件的心跳与中间态（`push landed` / 两条 `generated` / 入口三条 skip / 被抢先 / 被中止） |
+
+两条纪律，都是被实测证伪之后补的：
+
+1. **失败留痕不许只走 debug**。`suggestion failed` 曾与心跳共用 `traceOps`，调用点上面还写着
+   「失败也留一行」——留了，默认门槛下没有任何人看得见。现在它是 `traceAt('warn', …)`。
+   ⚠️ 提级只提**失败**：入口三条 skip、`superseded` / `aborted`、两条 `generated` 必须仍是 debug，
+   那是 #98 从 9294 行噪声里清出来的成果，"顺手全提 warn"要红。
+2. **表里写的级别必须真的传到底**。`src/completion-gate.ts` 的出口表给每条出口配了 `level`，
+   但 settle 段的 `traceExit()` 只传 `(kind, message, every)` 三参，而 `traceFault` 的默认
+   `level = 'warn'` ⇒ 表里 `'superseded': 'debug'` 是空头支票，每次改草稿都可能命中的「被抢先」
+   实际在告警通道上刷。⇒ 出口表里的 `level` 必须逐字透传（新闸的场景 ②b 钉这条，
+   并用「未透传 ⇒ 判红」与「反向变异 ⇒ 必须出现」两个方向自证有牙）。
+
+已知缺口（未提级，提它要一并改四道判据）：`completion dropped (empty or filtered)`——
+生成了但被净化链丢弃，与两条 `generated` 一起被 #98 钉在心跳级，默认门槛下不落日志。
+
 ## 陷阱 1.5：在 `settings/document-updated` 的回调里再写 settings，内核会拒绝
 
 **症状**（插件经验 + 本机日志计数）：`_ops` 消费后那次清空，历史上 373 次里 372 次报
