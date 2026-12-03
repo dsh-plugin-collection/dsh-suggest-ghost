@@ -71,6 +71,7 @@ const GEN = String(opt('gen', '0.2.1-rc.2'));
 const BIN = String(opt('bin', join(homedir(), 'dsh-versions', GEN, 'node_modules/.bin/dsh')));
 const WS = String(opt('ws', join(homedir(), 'xk-157-ws'))).replace(/^~/, homedir());
 const PORT = Number(opt('port', 4157));
+const BLACKHOLE = String(opt('blackhole', ''));
 const CHROME = process.env.CHROME_BIN
   ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -145,7 +146,21 @@ const launch = async () => {
     ? blk.replace(/showKeyHint:\s*\S+/, 'showKeyHint: true')
     : blk.replace(cfg[0], cfg[0] + '\n' + pad + 'showKeyHint: true');
   if (!/showKeyHint: true/.test(blk)) throw new Error('showKeyHint 没被打开 ⇒ 这条驱动测不到提示行');
-  writeFileSync(profile, t.slice(0, i) + blk + t.slice(j));
+  t = t.slice(0, i) + blk + t.slice(j);
+  // Gitea #214 的取证开关：`--blackhole <url>` 把 `dsh-opendesign-go` 的 `baseURL`
+  // （它的 volatile 配置键，见该包 lib/index.js:2142）指到一个必然 ECONNREFUSED 的端口。
+  // 这是**造一次真的传输层失败**，不是换一条能通的路——后者才是掩耳盗铃。
+  if (BLACKHOLE !== '') {
+    const oi = t.indexOf('- id: opendesign-go');
+    if (oi < 0) throw new Error('--blackhole 需要 profile 里有 opendesign-go 条目');
+    let oj = t.indexOf('\n- id: ', oi + 5); if (oj < 0) oj = t.length;
+    let ob = t.slice(oi, oj);
+    ob = /baseURL:/.test(ob) ? ob.replace(/baseURL:\s*\S+/, `baseURL: ${BLACKHOLE}`)
+      : ob.replace(/\n(\s*)config:/, (m, pad) => `\n${pad}config:\n${pad}  baseURL: ${BLACKHOLE}`);
+    if (!ob.includes(`baseURL: ${BLACKHOLE}`)) throw new Error('baseURL 补丁没打上');
+    t = t.slice(0, oi) + ob + t.slice(oj);
+  }
+  writeFileSync(profile, t);
   mkdirSync(join(HOME_, 'node_modules'), { recursive: true });
   const peers = join(homedir(), '.dsh/profiles/web/node_modules/@deepseek-ai');
   const link = join(HOME_, 'node_modules/@deepseek-ai');
@@ -988,6 +1003,38 @@ try {
   }
 
   if (tally.notCovered > 0) say('（NOT-COVERED 不是通过：缺的前置写在上面对应行里）');
+  // ── Gitea #214：`--blackhole` 打开时才跑的两条 ────────────────────────
+  // ① 传输层失败必须显示「连不上模型服务」，不是「详见控制台留痕」
+  // ④ 之后新的历史幽灵画出来 ⇒ 那行摘要必须消失（它和提示行同在 top:0，留着就是叠字）
+  if (BLACKHOLE !== '' && c != null) {
+    const readNote = () => c.evaluate(`(() => {
+      const n = document.querySelector('[data-suggest-ghost-failure]');
+      const ov = document.getElementById('dsh-suggest-ghost-overlay');
+      return { noteExists: n != null, noteText: n ? (n.textContent || '').trim() : null,
+        ghostShown: ov?.dataset.shown ?? null };
+    })()`);
+    const type2 = async (text) => {
+      await c.evaluate('window.__k.clearDraft()');
+      await c.send('Input.insertText', { text });
+    };
+    await type2('zzz这条历史里根本没有的开头给我写点什么');
+    let n1 = null;
+    for (let k = 0; k < 14 && !(n1 && n1.noteExists); k += 1) { await sleep(1000); n1 = await readNote(); }
+    if (n1 == null || !n1.noteExists) {
+      skip('④a 传输层失败的文案说得出「连不上」', `黑洞已开但屏幕上没出现失败指示：${JSON.stringify(n1)}`);
+    } else {
+      check('④a 传输层失败的文案说得出「连不上」，不是「详见控制台留痕」',
+        /连不上模型服务/.test(n1.noteText ?? '') && !/控制台留痕/.test(n1.noteText ?? ''),
+        JSON.stringify(n1));
+    }
+    // 历史幽灵是**客户端**从历史环算出来的，不需要 LLM ⇒ 黑洞开着也能画出来
+    await type2('这是');
+    let n2 = null, painted = false;
+    for (let k = 0; k < 16 && !painted; k += 1) { await sleep(700); n2 = await readNote(); painted = n2?.ghostShown === '1'; }
+    if (!painted) skip('④b 新幽灵画出来就解除失败摘要', `幽灵没画出来：${JSON.stringify(n2)}`);
+    else check('④b 新幽灵画出来之后，失败摘要从 DOM 里消失', n2.noteExists === false, JSON.stringify(n2));
+  }
+
 } catch (e) {
   if (e !== NOT_COVERED) { tally.fail += 1; say(`✗ 脚本异常：${e.message}`); }
 } finally {
