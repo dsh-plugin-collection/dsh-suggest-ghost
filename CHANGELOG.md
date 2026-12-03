@@ -37,6 +37,19 @@ All notable changes to this project will be documented in this file.
   live 日志抄的真实失败）+ 顺序陷阱 + 「不许匹配 provider 名字」+ 怪输入不抛。
 - **新的幽灵画出来就解除失败摘要**（Gitea #214）。两个理由：①「为什么没建议」此刻已被解答，
   继续挂着是噪声；② 摘要与键位提示都在同一个 `top:0` 盒子里（#212 那对叠字），解除之后不可能再撞。
+- **失败提示行有了开关 `showFailureNote`（默认开）**（Gitea #214 续单）。此前那行字与
+  `boxGlowEnabled` / `caretGlowEnabled` / `showKeyHint` 不同，**没有任何设置项管它**——
+  `EditableFields` 里含 fail 的键为 0，组件内部也没有 `Enabled` 判断，注册外层只有
+  `if (ctx.slots !== undefined)` 那一条能力检查。现在补齐对称性：关掉只藏屏幕上那行字，
+  `traceOnce('suggestion-failed')` 留在开关**之外**（诊断面与提示面是两件事，关掉提示不该
+  让人连日志都没有）；关掉时还会把**已经挂着**的那行摘掉——只"不记新的"会让人关了开关
+  仍看见上一次失败的提示，比不关更误导。默认 `true`：失败不可见是 #139/#174 花力气治过的病。
+- **跨代台账补第六列：输入区浮层槽位**（`npm run verify:overlay-slot`）。键位提示与失败提示
+  都画在宿主槽位 `conversation.input.overlay` 上，而矩阵里此前**没有任何一列**记录该槽是否
+  存在（核过 9 代次结果 JSON：`overlay` / `slot` / `conversation.input` 命中数全为 0）。
+  实测结论：九个代次**全部提供**该槽，0 个缺失 ⇒ 我原先"某代次不提供 ⇒ 提示静默不出现"的
+  假设不成立，这一列是**守卫**而不是补洞：将来内核去掉它，这里会 ❌，而不是让用户猜。
+
 
 
 

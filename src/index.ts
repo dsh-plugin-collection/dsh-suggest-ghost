@@ -297,6 +297,13 @@ const EditableFields = {
    * 别因为"新功能默认开更显眼"改回 true —— 那是拿存量用户的安静换新功能的曝光。
    */
   showKeyHint: z.boolean().default(false).volatile(),
+  /**
+   * 输入框上方那行「这次没出来」的提示（Gitea #214 续单）。
+   * 默认 **true**：失败不可见是 #139/#174 花力气治过的病，不该默认关掉。
+   * 关掉只影响屏幕上那行字——留痕（`suggestion-failed` / `word-abandon`）照旧打，
+   * 因为诊断面与提示面是两件事。
+   */
+  showFailureNote: z.boolean().default(true).volatile(),
   /** 采纳建议的输入框快捷键（默认 Tab）。 */
   acceptKey: z.string().min(1).default('Tab').volatile(),
   /**
@@ -477,6 +484,7 @@ export interface PluginConfigValues {
   forgetKey: Volatile<string>;
   /** #157：幽灵显示时浮一行键位提示（默认开）。 */
   showKeyHint: Volatile<boolean>;
+  showFailureNote: Volatile<boolean>;
   // #127 重出。两键都进 `Volatile<...>`（`.volatile()` 把输出映射成引用，见本接口头部），
   // 与 `acceptKey` 同族 ⇒ 同时进 `generate.ts` 的 `EditableConfig`、两处 `readVolatile`
   // 与 `live-settings.ts` 的 `SETTING_SPECS`。**不照抄 `inheritSessionRoute` 的形状**：

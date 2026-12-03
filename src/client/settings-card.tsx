@@ -488,6 +488,17 @@ export const GHOST_FIELDS: ReadonlyArray<{
     writable: true,
   },
   {
+    key: 'showFailureNote',
+    label: { zh: '失败提示', en: 'Failure note' },
+    hint: {
+      zh: '没给出建议或续写时，在输入框上方提示一句原因。关掉后不再显示这行提示。',
+      en: 'When nothing is offered, a one-line reason appears above the input. Turning this off hides that line.',
+    },
+    kind: 'boolean',
+    section: 'appearance',
+    writable: true,
+  },
+  {
     key: 'showKeyHint',
     label: { zh: '键位提示', en: 'Key hint' },
     hint: {

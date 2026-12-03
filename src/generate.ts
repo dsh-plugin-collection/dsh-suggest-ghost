@@ -186,6 +186,8 @@ export interface EditableConfig {
   boxGlowEnabled?: Volatile<boolean> | boolean;
   /** #157：幽灵显示时浮一行键位提示（默认开）。纯客户端展示开关。 */
   showKeyHint?: Volatile<boolean> | boolean;
+  /** 输入框上方那行失败提示（Gitea #214 续单）。默认 true。 */
+  showFailureNote?: Volatile<boolean> | boolean;
   /** 重出开关（#127）。volatile：设置页要能改，且改了不必重启。 */
   regenEnabled?: Volatile<boolean> | boolean;
   /** 重出快捷键 spec（#127）。volatile，判据与 `acceptKey` 同套（空串丢弃回落默认）。 */
@@ -255,6 +257,8 @@ export type FlatConfig = Config & {
   boxGlowEnabled: boolean;
   /** #157：幽灵显示时浮一行键位提示（默认开）。 */
   showKeyHint: boolean;
+  /** 失败提示行开关；默认 true（关掉不影响留痕）。 */
+  showFailureNote: boolean;
   historyEnabled: boolean;
   historyCrossSession: boolean;
   historyMaxEntries: number;
@@ -298,6 +302,7 @@ export function flattenConfig(config: ResolvedPluginConfig): FlatConfig {
     caretGlowEnabled: readVolatile(config.caretGlowEnabled, false),
     boxGlowEnabled: readVolatile(config.boxGlowEnabled, false),
     showKeyHint: readVolatile(config.showKeyHint, false),
+    showFailureNote: readVolatile(config.showFailureNote, true),
     acceptKey: readVolatile(config.acceptKey, 'Tab'),
     // 键位三兄弟。默认值与 `index.ts` 的 `.default()` **逐字同值**，也与
     // `src/client/accept-key.ts` 的 `DEFAULT_*` 常量同值（三处一致性由
