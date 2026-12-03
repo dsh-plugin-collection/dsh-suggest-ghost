@@ -27,7 +27,7 @@ const UNSUPPORTED_EFFORT_CODE = 'UNSUPPORTED_REASONING_EFFORT';
  *
  * 实测形态：`… transport failure: fetch failed: AggregateError [connect ETIMEDOUT …:443]`。
  * 这是**出口链路**的问题——用户能理解也能行动；把它和"模型出错"折进同一桶，
- * 等于用一句「详见控制台留痕」把人打发走。
+ * 等于用一句「详见浏览器控制台留痕」把人打发走。
  */
 export const NETWORK_FAILURE_RE
   = /ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|transport failure|fetch failed/i;

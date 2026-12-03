@@ -1847,10 +1847,15 @@ function applyBody(ctx: Context): void {
    * **常态证据槽**：这些行是「判据在跑、优化在场」的工作量证据（push-cell 的
    * parses/cellSkips、inline 计时器的取消理由、延迟重绘），**不是故障**。
    * 2026-10-22 二次校准：冷却闸（5s/行）钉住后它们仍在正常使用的页签里按事件节奏
-   * 持续出现——对「控制台该是安静的」这个预期仍然太吵。降级到 `console.log`：
-   * Chrome 默认级别含 Info ⇒ log 仍可见；只有 Verbose 档（console.debug）默认隐藏（devtools 勾 Verbose 即可见，诊断能力不删只改门），
-   * 冷却闸照旧（Verbose 级别下也不至于刷屏）。#39 的「摘空输出」教训针对的是
-   * **故障路径不可见**，常态证据不在其列。
+   * 持续出现——对「控制台该是安静的」这个预期仍然太吵 ⇒ 出口走 `console.debug`
+   * （Chrome 默认级别**不含** Verbose ⇒ 默认隐藏；devtools 勾上 Verbose 即可见，
+   * 诊断能力不删只改门），冷却闸照旧（Verbose 档下也不至于刷屏）。#39 的「摘空输出」
+   * 教训针对的是**故障路径不可见**，常态证据不在其列。
+   *
+   * 本段原先写的是「降级到 `console.log`（默认级别含 Info ⇒ 仍可见）」，而下面
+   * `traceOnce` 一直走的是 `console.debug`——2026-12-03 为核 #214 续单 B1 逐行比对
+   * 时按**代码**订正了说明，出口行为一个字没动（改常态槽的可见性不在本单范围内，
+   * 那是 #21「每帧刷屏」那条教训管的）。
    */
   const ROUTINE_TRACE_SLOTS: ReadonlySet<string> = new Set([
     'push-cell',
@@ -1865,6 +1870,21 @@ function applyBody(ctx: Context): void {
     // 通道走 debug（默认隐藏，Verbose 可见）——与 `tab-abandon` 那类失败告警相反。
     'llm-form-guard',
   ]);
+  /**
+   * **B1 实测结论（2026-12-03，Gitea #214 续单）**：`tab-abandon`、`word-abandon`、
+   * `suggestion-failed` **都不在上面这个集合里** ⇒ 三者都走 `console.warn` ⇒ 在 Chrome
+   * 默认级别（含 Warnings、不含 Verbose）下**本来就看得见**。所以屏幕上那句指路
+   * 不存在"提级才能查"的问题，缺的是**说清是哪条通道**：客户端留痕只有 `console.*`
+   * 一条 sink（全量 `src/client/**` 没有 fetch / postMessage / logger 出口），
+   * 永远进不了宿主日志，而宿主日志里确有同前缀的 `[dsh-suggest-ghost][ops-trace]` 行
+   * ——去那儿翻的人只会找错地方。文案据此改成「浏览器控制台」（见
+   * `failure-note.tsx` 的 `FAILURE_NOTE_TEXT`）。
+   *
+   * 别把这三条挪进常态集合：它们是"用户按了键却什么都没发生"唯一的取证面。
+   * 提到 warn 也不等于刷屏——理由闸（同理由连打只打第一行）+ 冷却闸（换理由
+   * 每槽 5s 一行）都在 `traceOnce` 里，这两件事由 `scripts/abandon-visibility-smoke.mjs`
+   * 直接执行产物字节断言（含"挪进常态集合 ⇒ 闸红"的注入自证）。
+   */
   /**
    * 打一行留痕（同一理由连续到达只打第一行；**不同理由也每 slot 每 5s 至多一行**，
    * 冷却期内最新一份攒成 pending、冷却结束后放行——新理由不丢，只迟到）。
