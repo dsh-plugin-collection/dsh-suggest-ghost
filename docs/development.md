@@ -45,6 +45,13 @@ nested`（ALS 事务沿 `await` 传播，推迟一个 tick 不算逃出）。文
 走 stdout：`ctx.logger` 在健康进程里不落任何地方，运行期唯一可见面是 `console.log` 经宿主
 tee 进日志，所以本插件用语义标记 `[dsh-suggest-ghost][ops-trace]` 把留痕与调试噪声分开。
 
+那句只说宿主进程。`src/client/` 里的 `traceOnce` 是**第二条**通道：它跑在页面里，只有
+`console.*` 一个 sink（没有 fetch / postMessage / logger 出口），**永远进不了宿主日志**，
+却共用同一个 `[dsh-suggest-ghost][ops-trace]` 前缀。级别按槽分——不在 `ROUTINE_TRACE_SLOTS`
+里的故障槽走 `console.warn`（Chrome 默认级别可见），常态槽走 `console.debug`（要勾 Verbose）。
+所以给用户看的任何指路文案都必须点名**浏览器控制台**；这条规矩由
+`scripts/abandon-visibility-smoke.mjs` 逐行断言（含"挪级 / 含糊文案"的注入自证）。
+
 Gitea 协作流程（评论命令的正确形式与回读、分支/PR 约定、`lib/` 与主仓纪律）见
 [gitea-workflow.md](./gitea-workflow.md)。
 

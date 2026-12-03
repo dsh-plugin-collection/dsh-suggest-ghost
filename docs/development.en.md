@@ -51,6 +51,15 @@ explains why traces have to go to stdout: `ctx.logger` writes nowhere in a healt
 runtime-visible channel is `console.log` tee'd into the host log, and this plugin tags those traces with
 `[dsh-suggest-ghost][ops-trace]` to keep them distinguishable from debug noise.
 
+That paragraph is about the host process only. `traceOnce` in `src/client/` is a **second**
+channel: it runs in the page, its only sink is `console.*` (no fetch, no postMessage, no
+logger), so it can **never** reach the host log - yet it reuses the same
+`[dsh-suggest-ghost][ops-trace]` prefix. The level depends on the slot: fault slots outside
+`ROUTINE_TRACE_SLOTS` go to `console.warn` (visible at Chrome's default level), routine
+evidence slots go to `console.debug` (needs Verbose ticked). Any line that points a user at a
+trace therefore has to name the **browser console**; `scripts/abandon-visibility-smoke.mjs`
+asserts that row by row, with injection self-proofs for demotion and for vague copy.
+
 Contribution flow on Gitea (the correct `tea comment` form and why the wrong one
 fails silently, branch/PR rules, `lib/` and main-checkout discipline) lives in
 [gitea-workflow.md](./gitea-workflow.md).
