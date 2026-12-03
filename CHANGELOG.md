@@ -55,6 +55,39 @@ All notable changes to this project will be documented in this file.
 
 ### 修复
 
+- **宿主会「跑着跑着自动断掉」：插件在卸载之后还在摸服务，把整个 `dsh web` 进程带下去**
+  （Gitea #219，2026-12-03 live 实测）。现场是 `~/.dsh/dsh-web.log` 末尾一行
+  `dsh: fatal load failure: Error: cannot get required service "sessions" in inactive context`，
+  栈为 `currentSuggestionFor → statePushOf → onSettle → settle → run.generate().then(...)`。
+  这不是网络问题（同一段日志里那些 `OpenDesign connect ETIMEDOUT` / wakatime 超时只是
+  **让失败落地得更晚**），而是**一条异步尾部踩在已经卸干净的服务面上**：cordis 的
+  `_unload()` 先把 `fiber.store` 摘空、**之后**才跑各 effect 的 disposer（实测：disposer
+  里读服务仍成功，disposer 返回之后才抛），于是「卸载时 abort 在途续写 → 底层请求稍后才
+  reject / 墙钟上界稍后才到点 → settle → onSettle → pushToClient(statePushOf(id)) →
+  currentSuggestionFor → `ctx.sessions.get`」里那个 `get` 必然抛；throw 发生在 `.then`
+     反应里 ⇒ `unhandledRejection` ⇒ `dsh-app-boot` 的 `installFailLoud` 走 `process.exit(1)`
+  （它给这条拒绝打的标签恰好是 `fatal load failure`，看着像装机失败）。重载越频繁
+  （unlag 刷新 / HMR / 设置写入）越容易撞上，因为撞上只需「卸载时有在途生成、且它晚于卸载落定」。
+  修法是**一处判据**而不是逐点 try/catch：`apply()` 里加 `disposed`，`ctx.effect` 的
+  disposer **第一行**置位（早于 abort，保证被唤醒的续体看到确定值），然后所有会摸服务的
+  入口（`handleComplete`、`handleRegen`、`currentSuggestionFor`、`ringFor`、`statePushOf`、
+  `pushToClient`、`flushPush`、`judgePersistedPush` 的两个回调）在入口即返回；生成层
+  （`src/generate.ts`）另加 `liveService()`：`ctx.llm` **只在入口取一次**，重试循环里不再
+  逐轮取服务。**卸载期唯一允许的写**（task-16 判据 4 的「把挂起热度刷出去」）走
+  `runFlush` 裸调用，不进 `pushToClient` 的闸门——刻意不开 `unload` 选项：那个入口会重算
+  指纹并用空快照覆盖 `pendingPushPayload`，等于把一笔真挂起的建议换成 null。
+  顺带补上 `SessionState.regen` 的漏中止：`src/index.ts` 的注释一直写着「卸载路径与
+  `pending` 一起中止」，但代码历史上只 abort 了 `pending`，于是按过「换一条」之后撞上重载
+  是同一个死法（第二条入口）。
+  判据 `scripts/unload-settle-smoke.mjs`（4 组，真 `lib/` 产物 + 真 cordis `Context` +
+  真 `fiber.dispose()`）：**修复前它必须红**，实测报出
+  `unhandledRejection: cannot get required service "sessions" in inactive context`
+  （与 live 逐字同形），修复后 0 条逃逸。文件里三处「假绿」形态已各自留注释并被断言钉住：
+  ① 少了 `inject` ⇒ `settings` 不注入、`complete` 永不消费；② `inlineDelayMs: 10` 低于
+  schema 下界 100 ⇒ `apply()` 根本没跑、fiber 停在 FAILED；③ 假 llm 若「abort 时立刻
+  reject」⇒ settle 落在 store 还在的窗口里，缺陷完全不触发。另加一条**反向自证**：
+  注入一条明确的 `unhandledRejection` 必须被捕获面抓到，否则上面几条「空」是假绿。
+
 - **逐词采纳（`→`）此前在多数候选上恒被放弃，一个字符都不写**（Gitea #185）。根因是 #166 那道
   「采纳前同源闸」的判据被两支共用成了同一个命题：整条采纳比 `accepted.endsWith(painted)` 是对的
   （草稿在前、后缀接在后），但逐词支写入的是 `draft + 一个片段`，它**永远不可能**以整条后缀收尾

@@ -295,9 +295,23 @@ runGate('5) 窗口未到期的 pull：**立刻**写一次热度格（切会话�
 
 // ── 6) 静态：卸载前强刷 + whenReady 绕开窗口（判据 4、5） ───────────────────────
 runGate('6) 卸载前强刷热度 + whenReady 补推带 hotNow（两条都在代码里）', () => {
-  assert.ok(/pushToClient\(statePushOf\(lastSuggestionSession\), \{ hotNow: true \}\)/.test(hostSource)
-    || /ctx\.effect\(\(\) => \(\) => \{[\s\S]{0,900}hotNow: true/.test(hostSource),
+  // 卸载那一笔的**形状**在 #219 之后变了，判据本身没变（仍然是判据 4：挂起的热度必须刷出去）。
+  // 现在它**不能**走 `pushToClient`：那个入口会重算指纹、并用一份**新组装**的载荷覆盖
+  // `pendingPushPayload`，而卸载时组装出来的快照是空的（服务已不可信）⇒ 会把一笔真挂起的
+  // 建议换成 null。所以它改为直接调 `runFlush`（全仓唯一的裸调用点），并显式清掉热度窗口。
+  // 两条一起钉：**必须**有这个调用，**且**不得退回 `pushToClient` 的写法。
+  // 锚点取#219 置位那一行所在的 disposer：文件里还有别的 `ctx.effect(() => () => {`
+  // （`offDocumentUpdated` 的清理），用 `indexOf` 找第一个会切到错的那段，于是「有载体」
+  // 而断言全部落在空处（第一版正是这样红的）。
+  const disposeAnchor = hostSource.indexOf('disposed = true;');
+  assert.ok(disposeAnchor > 0, '定位不到卸载 disposer（`disposed = true;`）⇒ 本条没有载体');
+  const unload = hostSource.slice(disposeAnchor, disposeAnchor + 1800);
+  assert.ok(/hotWindowOpenedAt = null;/.test(unload),
+    '卸载路径没有解除热度窗口 ⇒ 最后一笔会被窗口按住（判据 4 的一半）');
+  assert.ok(/if \(settingsSvc !== null && \(pendingHotPayload !== null || pendingPushPayload !== null\)\) \{\s*runFlush\(\);/m.test(unload),
     '卸载路径里没有「把挂起的热度刷出去」⇒ 最后一段热度会随进程消失（判据 4）');
+  assert.ok(!/pushToClient\(/.test(unload),
+    '卸载路径又走回 pushToClient 了：那里会用新组装的空快照覆盖 pendingPushPayload，等于把一笔真挂起的建议换成 null（#219）');
   const whenReady = hostSource.slice(hostSource.indexOf('persistence.whenReady'), hostSource.indexOf('persistence.whenReady') + 900);
   assert.ok(/hotNow: true/.test(whenReady), 'whenReady 那次修正被窗口拖后 = 客户端多看一个窗口的不完整快照（判据 5）');
   // 锚点从「固定 700 字符切窗」换成「pull 那行之后**第一笔** pushToClient」。判据 2 说的是
