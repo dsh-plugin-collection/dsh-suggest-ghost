@@ -69,6 +69,28 @@ run('② 白名单理由不许是空的或敷衍的', () => {
   }
 });
 
+// 2026-12-03 实测到的自伤：合并冲突用脚本解时，把 `test:smoke` 写了两遍
+// （ours 与 theirs 各一行），`JSON.parse` 只取最后一个 ⇒ 链照跑、文件却是畸形 JSON，
+// esbuild 报 Duplicate key，严格解析器直接拒。这道闸把它钉成判据。
+run('②b package.json 的 scripts 键不许重复（重复合并冲突解法的自伤）', () => {
+  // 只扫 `scripts` 那一个对象：整份文件里别的块（如 sandbox）本来就有同名键，
+  // 上一版这条判据就是因为范围写大了而误报 `url` 重复。
+  const raw = readFileSync(join(root, 'package.json'), 'utf8').split('\n');
+  const start = raw.findIndex((l) => /^\s{2}"scripts":\s*\{/.test(l));
+  assert.ok(start >= 0, '找不到 scripts 块的起点');
+  let end = start;
+  while (end + 1 < raw.length && !/^\s{2}\}/.test(raw[end + 1])) end += 1;
+  const block = raw.slice(start + 1, end + 1);
+  const dupes = {};
+  for (const m of block) {
+    const k = /^\s{4}"([\w:-]+)":\s*"/.exec(m);
+    if (k !== null) dupes[k[1]] = (dupes[k[1]] || 0) + 1;
+  }
+  const bad = Object.entries(dupes).filter(([, n]) => n > 1);
+  assert.deepEqual(bad, [], `scripts 里有重复键：${JSON.stringify(bad)}`);
+  assert.ok(Object.keys(dupes).length >= 8, `scripts 块只解析出 ${Object.keys(dupes).length} 个键，范围大概框错了`);
+});
+
 run('③ 链上没有指向不存在文件的段（断链比漏链更难发现）', () => {
   const refs = [...CHAINED.matchAll(/scripts\/([\w.-]+\.mjs)/g)].map((m) => m[1]);
   const missing = refs.filter((f) => {
