@@ -56,6 +56,23 @@ export interface FailureNoteFace {
  * **只报「这次没成功 + 大致方向」**，不给操作建议、不提设置项名字：按 issue 的选型，
  * 方案 1（改默认预算）明确「另议」，提示里出现"去调大 maxOutputTokens"就是在
  * 替产品做决定。文案走宿主界面语言（zh / en 两套，与 `key-hint-text.ts` 同规）。
+ *
+ * ## 指路的通道必须点名「浏览器」（Gitea #214 续单 B 段）
+ *
+ * 客户端留痕（`index.ts` 的 `traceOnce`）只有 `console.*` 这一条 sink：本仓实测
+ * 全量 `src/client/**` 没有 fetch / postMessage / logger 出口，所以它**永远进不了
+ * 宿主日志**（宿主日志是 `src/trace.ts` 那条 `console.log` 被 tee 进文件的通道，
+ * 跑在宿主进程里，两边共用 `[dsh-suggest-ghost][ops-trace]` 前缀）。于是光写
+ * 「详见控制台」就是一句查不到的指路：用户去翻宿主日志，那里确有同前缀的行，
+ * 但没有这几条。
+ *
+ * 规矩（`scripts/abandon-visibility-smoke.mjs` 逐行断言，违反即闸红）：
+ *  1. 任何提到「控制台 / console」的行必须点名**浏览器**控制台；
+ *  2. 且它对应的留痕槽必须在 Chrome 默认级别下可见——`tab-abandon` / `word-abandon` /
+ *     `suggestion-failed` 实测都不在 `ROUTINE_TRACE_SLOTS`（`index.ts:1855`）里
+ *     ⇒ 走 `console.warn` ⇒ 默认就能看见。**所以这里不需要提级，需要的是写对通道**。
+ *     若日后有人把某个槽挪进常态集合（⇒ `console.debug`，默认级别不含 Verbose），
+ *     那条文案就立刻变成假指路，同一支闸会红。
  */
 export const FAILURE_NOTE_TEXT: Readonly<Record<string, { readonly zh: string; readonly en: string }>> = {
   'max-tokens': {
@@ -86,10 +103,10 @@ export const FAILURE_NOTE_TEXT: Readonly<Record<string, { readonly zh: string; r
     en: 'Continuation did not arrive: timed out',
   },
   'completion-failed': {
-    zh: '续写生成失败（详见控制台留痕）',
-    en: 'Continuation failed (see console trace)',
+    zh: '续写生成失败（详见浏览器控制台留痕）',
+    en: 'Continuation failed (see browser console trace)',
   },
-  // Gitea #214：网络类失败要说"连不上"，不能写「详见控制台留痕」——
+  // Gitea #214：网络类失败要说"连不上"，不能写「详见浏览器控制台留痕」——
   // 用户对着那句做不了任何事，而"连不上模型服务"是他能理解也能行动的描述。
   'completion-network': {
     zh: '连不上模型服务，这次没续写',
@@ -100,8 +117,8 @@ export const FAILURE_NOTE_TEXT: Readonly<Record<string, { readonly zh: string; r
     en: 'Can’t reach the model service - no suggestion',
   },
   other: {
-    zh: '建议生成失败（详见控制台留痕）',
-    en: 'Suggestion failed (see console trace)',
+    zh: '建议生成失败（详见浏览器控制台留痕）',
+    en: 'Suggestion failed (see browser console trace)',
   },
 };
 
