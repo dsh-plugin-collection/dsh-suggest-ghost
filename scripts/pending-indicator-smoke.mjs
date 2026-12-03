@@ -193,7 +193,13 @@ run('开跑即推一次（否则「开始生成」这个边沿没有任何写入
 console.log('\n—— 在途位是现算派生（不是写一次等它消失）——');
 
 run('statePushOf 里 completionPending 由 completionPendingFor(...) 现算', () => {
-  const body = host.slice(host.indexOf('const statePushOf = ('), host.indexOf('const statePushOf = (') + 2000);
+  // 边界取「本函数起点 → 下一个 top-level 声明」，不用固定字符数切窗：
+  // #219 在 `statePushOf` **开头**插了一段早退（卸载后不组装），固定 2000 字符的窗口
+  // 就把现算在途位那几行切到窗外 ⇒ 假红（判据本身没变，只是载体变长了）。
+  const from = host.indexOf('const statePushOf = (');
+  const next = host.indexOf('\n  const consumeOps = (', from);
+  assert.ok(from > 0 && next > from, '定位不到 statePushOf 的函数边界 ⇒ 本条没有载体');
+  const body = host.slice(from, next);
   assert.match(body, /completionPendingFor\(sessionId\)/,
     'statePushOf 没有现算在途位：写一次会被下一次无关推送抹掉');
 });
