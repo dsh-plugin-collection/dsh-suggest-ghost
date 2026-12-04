@@ -192,7 +192,7 @@ The per-cell verification ledger (9 generations x 5 faces, including which faces
 
 ## Known limitations
 
-- The cross-session hotness table is persisted (`~/.dsh/storages/suggest_ghost_hotness.json`), so frequencies survive a restart. On a host composition without a storage domain (a minimal headless one) it degrades to in-memory and clears on restart.
+- The cross-session hotness table is persisted (`~/.dsh/storages/suggest_ghost_hotness.json`), so frequencies survive a restart. On a host composition without a storage domain (a minimal headless one) it degrades to in-memory and clears on restart. **Only phrases seen twice or more (or ones you pinned) reach disk**: a line typed once is written nowhere, so it still shows up in the hotness panel **for this process** but is not restored after a restart. That costs no completion quality - a once-typed phrase cannot rank into any top-K (the panel pushes the top 50), and the text itself still lives in session history, where history prefix completion finds it.
 - After a restart, history completion and the previous suggestion are available immediately; a suggestion for a **new** turn still requires that turn to finish - that is inherent to predicting the next prompt, not startup latency.
 - The hotness panel shows the pushed top-50 snapshot ("N total" reports the full count); host-side search beyond the top-K is not implemented.
 - Delete in that panel only clears the current tally - typing the same text again re-counts it; pin is the "never evicted" semantic. "Never suggest this line again" is the ghost's `forgetKey` (see [Configuration](#configuration)), a different action from Delete.
