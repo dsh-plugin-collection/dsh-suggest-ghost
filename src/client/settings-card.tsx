@@ -87,6 +87,15 @@ export const GHOST_FIELDS: ReadonlyArray<{
   readonly hint: Bilingual;
   readonly kind: FieldKind;
   /**
+   * 多行框的占位提示（仅 `kind:'textarea'` 用）。
+   *
+   * 为什么必须逐字段给而不是共用一句：`textarea` 现在有两种读者——两条提示词模板是
+   * 「发给模型的指令」，目录排除表是「本机路径列」。共用的那句写着「留空 = 使用内置
+   * 提示词」，挂在目录字段上就是在说一句与它无关的话（用户会以为那里能填提示词）。
+   * 缺省时回落到提示词那一句，以保持两条提示词字段的既有渲染。
+   */
+  readonly placeholder?: Bilingual;
+  /**
    * 设置卡片分区。
    *
    * ⚠️ 这里曾经写着 `'display'` 而**没有任何字段用它**（三个视觉开关实际写的是
@@ -391,6 +400,26 @@ export const GHOST_FIELDS: ReadonlyArray<{
       en: 'When off, suggestions without their own provider/model follow the system default. Usually keep it off.',
     },
     kind: 'boolean',
+    section: 'llm',
+    writable: true,
+  },
+  // —— 无人在场的项目目录（Gitea #227）——
+  //
+  // 放在 LLM 分区末尾、提示词之前：它管的是「这个分区里三条模型路径要不要为某些项目
+  // 花 token」，是个范围限定，不是生成指令的一部分。
+  //
+  // 为什么是 textarea 而不是一行输入框：目录列表是「一行一条」，单行框装不下第二条，
+  // 用户按回车就没了——那比"没有这一项"更糟（他会以为自己配了）。
+  {
+    key: 'llmExcludeCwd',
+    label: { zh: '不生成建议的项目目录', en: 'Project folders without suggestions' },
+    hint: {
+      zh: '一行一个文件夹，填完整路径。这些项目里不再生成下一条建议、停顿续写和换一条，历史的补全照常。留空 = 不限。',
+      en: 'One folder per line, full paths. No next-prompt suggestions, pause completion or re-roll in those projects; history completion still works. Empty = no limit.',
+    },
+    kind: 'textarea',
+    // 逐字段占位：这里要的是**路径**，不是提示词（共用那句会说反话）。
+    placeholder: { zh: '一行一个完整路径，例如 /home/你/workspace/自动化项目', en: 'One full path per line, e.g. /home/you/workspace/automation-project' },
     section: 'llm',
     writable: true,
   },
@@ -1866,7 +1895,9 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
         id={fieldId}
         rows={5}
         spellCheck={false}
-        placeholder={t.promptPlaceholder}
+        // 逐字段占位（见 `placeholder` 的类型注释）；两条提示词字段没有各自的值 ⇒
+        // 回落到既有那句，渲染结果与改动前逐字相同。
+        placeholder={(f.placeholder ?? t.promptPlaceholder)[lang]}
         aria-invalid={invalid || undefined}
         value={fieldValue(f.key)}
         disabled={!editable || busy}

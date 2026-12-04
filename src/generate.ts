@@ -126,6 +126,11 @@ export interface Config {
   acceptKey?: string;
   /** LLM 下一条建议开关（默认开）；关闭后每回合不再调用建议模型。 */
   llmEnabled?: boolean;
+  /**
+   * 不生成建议的项目目录（#227，默认空串 = 不排除）。一行一条，匹配
+   * `session.header.cwd` 的目录边界；判据本体在 `audience-scope.ts`。
+   */
+  llmExcludeCwd?: string;
   /** 流式投递（#108，默认关）：开=建议逐帧走 typert stream，关=与今天逐字一致。 */
   streamingDelivery?: boolean;
   /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
@@ -179,6 +184,8 @@ export interface Config {
  */
 export interface EditableConfig {
   llmEnabled?: Volatile<boolean> | boolean;
+  /** 不生成建议的项目目录（#227）；volatile，空串合法（= 不排除）。 */
+  llmExcludeCwd?: Volatile<string> | string;
   streamingDelivery?: Volatile<boolean> | boolean;
   /** 生成中的光标呼吸（C1，默认关）。 */
   caretGlowEnabled?: Volatile<boolean> | boolean;
@@ -250,6 +257,8 @@ function readVolatile<T>(value: unknown, fallback: T): T {
 /** 拍平后的配置：策略字段 + 可调字段，全部是裸值。 */
 export type FlatConfig = Config & {
   llmEnabled: boolean;
+  /** 不生成建议的项目目录（#227）；空串 = 不排除。 */
+  llmExcludeCwd: string;
   streamingDelivery: boolean;
   /** 生成中的光标呼吸（C1，默认关）。 */
   caretGlowEnabled: boolean;
@@ -295,6 +304,10 @@ export function flattenConfig(config: ResolvedPluginConfig): FlatConfig {
   return {
     ...config,
     llmEnabled: readVolatile(config.llmEnabled, true),
+    // #227：空串是**合法值**（= 不排除任何人），所以兜底与 schema 的 `.default('')` 同值。
+    // 这一行漏掉的后果与 #124 那条一样：`...config` 打底会把 `{ get() }` 引用对象当裸值
+    // 带进 boot 层，于是「留空 = 不排除」判成「留空 = 一个非空对象」。
+    llmExcludeCwd: readVolatile(config.llmExcludeCwd, ''),
     streamingDelivery: readVolatile(config.streamingDelivery, false),
     // 生成中指示（2026-11-09 起**两项都默认关**并按实验性发布，理由见 index.ts 的
     // 字段注释）。与 schema 的 `.default()` 逐字同值，
@@ -368,6 +381,9 @@ export function resolveConfig(config: Config): Config {
     // 与 `dismissKey` 同一条判据：空串是合法值（= 不接管忽略动作）。
     forgetKey: readVolatile(raw.forgetKey, 'Alt+X'),
     llmEnabled: readVolatile(raw.llmEnabled, true),
+    // #227：与 `flattenConfig` 那一处**同值**（两处 readVolatile 都要登记，漏一处的后果
+    // 见 Gitea #124 配置面一节：解析层与拍平层给出不同的默认值）。
+    llmExcludeCwd: readVolatile(raw.llmExcludeCwd, ''),
     streamingDelivery: readVolatile(raw.streamingDelivery, false),
     inlineEnabled: readVolatile(raw.inlineEnabled, true),
     inlineDelayMs: readVolatile(raw.inlineDelayMs, 100),
@@ -493,6 +509,12 @@ export function resolveConfig(config: Config): Config {
     if (value[name] !== undefined && typeof value[name] !== 'string') {
       throw new Error(`dsh-suggest-ghost: ${name} must be a string (empty = inherit)`);
     }
+  }
+  // 目录排除表（#227）：只挡类型。**内容一律不校验**——一行一条的读法允许注释、允许
+  // 用户写多行；解析与归一化在 `audience-scope.ts`（那里才是判据本体，且能被离线断言）。
+  // 在这里做格式校验会把"写错一行就整项不生效"变成一种静默的配置错误。
+  if (value.llmExcludeCwd !== undefined && typeof value.llmExcludeCwd !== 'string') {
+    throw new Error('dsh-suggest-ghost: llmExcludeCwd must be a string (empty = exclude nothing)');
   }
   return deepFreeze(Object.assign({}, value)) as unknown as Config;
 }
