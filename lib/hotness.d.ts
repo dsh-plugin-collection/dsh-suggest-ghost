@@ -3,8 +3,10 @@
  * host 端全局一份，供历史补全打分取 top-K 快照（经 settings `_push` 送达 client）。
  * 纯内存、无持久化；重启后从零累积。条目数有上限（最久未用者淘汰），长驻内存有界。
  *
- * 淘汰用 lazy-deletion 最小堆（按 lastSeq）：新条目入堆，条目 lastSeq 更新时
- * 旧堆项自然过期，evict 时从堆顶跳过过期项——O(log n) 淘汰，替代全表线性扫描。
+ * 淘汰用 lazy-deletion 最小堆（按 `(tier, lastSeq, count)`）：新条目入堆，条目 lastSeq
+ * 更新时旧堆项自然过期，evict 时从堆顶跳过过期项——O(log n) 淘汰，替代全表线性扫描。
+ * 第一优先级是 **count 分层**（见 {@link evictionTier}）：`count===1` 的一次性短语先于
+ * `count>=2` 的条目出局；分层内部才按 lastSeq 最旧先走。
  *
  * 持久化（可选）：构造时传入 {@link HotnessChangeHook}，表在每次记账/淘汰时
  * 上报变更，由 `hotness-store` 合并落盘；重启后经 {@link restoreEntry} 恢复频次。
@@ -15,7 +17,8 @@ import type { SuggestGhostHotEntry } from './domain.js';
 /** 单条候选文本最大长度：超过视为系统注入/超大粘贴，不进热表。 */
 export declare const HOT_TEXT_MAX_CHARS = 2000;
 /**
- * 热表条目数上限的**默认值**：超过后淘汰最近性最差的条目（固定条目不参与），
+ * 热表条目数上限的**默认值**：超过后按 {@link evictionTier} 分层淘汰（先一次性短语、
+ * 再分层内最久没出现的；固定条目不参与），
  * 防的是长驻进程内存与落盘规模无限增长。真实可调项是 `hotnessMaxEntries`
  * （设置卡片「历史前缀补全」分区），本常量只是它的默认值与取不到配置时的兜底。
  *
@@ -51,13 +54,89 @@ export type HotnessChangeHook = (text: string, entry: Readonly<{
 }> | null) => void;
 /** 单条热度管理操作（管理面板经 `_ops` 反向通道送达 host）；定义在 domain.ts（client 共享）。 */
 export type { HotnessOp } from './domain.js';
+/**
+ * 条目的**淘汰层级**：`0` = 只出现过一次的一次性短语，`1` = 出现过两次以上的
+ * 反复使用条目。越小越先被淘汰。
+ *
+ * 这是淘汰的**第一优先级**，也是 #152 那个生产事故的修复点：修复前比较键是
+ * `(seq, count)` —— seq 先行、count 只在其上做同 seq 的次级排序，于是
+ * `restoreEntry` 把所有恢复条目的 lastSeq 统一设为 `-∞` 之后，任何 live 条目
+ * （seq ≥ 0）都比全部存量条目「新」，每句一次性新话都优先吃掉存量条目。
+ * 真档案实测：说完 3000 句一次性新话，202 条 count>=2 的存量条目幸存 **0** 条；
+ * 分层后 202 条全数 Survivor。
+ *
+ * ⚠️ 这是 **count 分层**，不是「全局 count 优先」：`count>=2` 内部仍然纯按
+ * lastSeq 淘汰，最近性在层内必须继续有效。
+ */
+export declare function evictionTier(count: number): 0 | 1;
+/**
+ * 按 `(seq, count)` 字典序升序的最小堆（lazy-deletion），**只装一个 tier 的条目**。
+ *  - 第一优先级：`seq` 升序（同层内老的先淘汰）
+ *  - 第二优先级：`count` 升序（同 `seq` 时低频次先淘汰）
+ *
+ * 为什么按 tier 分成两个堆而不是一个 `(tier, seq, count)` 堆：
+ * 淘汰的候选选择是**两轮**的（先 tier=0，只在无候选时才退到 tier=1，见
+ * {@link // TABLE.evictLeastRecent}）。一个堆只能弹「全局最小」那条；当它是 tier=1
+ * 时，tier=0 的候选已经用尽——但堆顶下面还压着别的 tier=1 条目，且那些 tier=0 的
+ * 陈旧堆项（已升层）也会被一并丢弃。分成两个堆之后，每个堆的堆顶就是**该层的**最旧者，
+ * 两轮的语义与「第一轮没有候选」这个条件都能直接表达，不需要靠「先弹出一条 tier=1
+ * 再塞回去」（lazy 堆塞回去会再脏一次，且塞回去的那条必须重算 tier）。
+ *
+ * 恢复条目全部 `seq = -∞`，但它们在自己的层里排队——所以高层的存量条目不会被 live
+ * 的一次性短语直接冲掉（判据见 `hotness-evict-tier-smoke.mjs` 第 ⑥ 组与第 ⑬ 组）。
+ * pop 时由调用方校验条目是否仍是当前值（seq 与 tier 都一致），过期的旧版本堆项被
+ * 丢弃后继续弹。仅用于找「淘汰优先级最高」的候选，不需要 decrease-key。
+ */
+export declare class MinSeqHeap {
+    private readonly heap;
+    /** 压入一条（可重复压入同 text 的新版本；旧版本在 pop 时惰性跳过）。 */
+    push(text: string, seq: number, tier: number, count: number): void;
+    /**
+     * 弹出本堆里淘汰优先级最高（(seq, count) 最小）的堆项；跳过已被 {@link validator}
+     * 判为过期的项。
+     * @param validator - (text, seq, tier) => boolean；返回 false 的堆项视为陈旧版本，
+     * 直接丢弃（它对应的条目要么已删除、要么 lastSeq 已推进、要么 **count 跨过了 tier
+     * 边界**——最后这条不能用堆里的 count 反推，必须拿表内当前值重新算）。
+     */
+    popValid(validator: (text: string, seq: number, tier: number) => boolean): {
+        readonly text: string;
+        readonly seq: number;
+    } | undefined;
+    /**
+     * 复合比较：`seq` 升序，同 `seq` 按 `count` 升序（堆内只有同一 tier 的条目，
+     * 所以不需要也比不了 tier）。
+     *
+     * ⚠️ 逐字段用 `<` / `>` 比较，**不要写成 `a.seq - b.seq`**：恢复条目的 seq 是
+     * `-∞`，而 `-∞ - (-∞)` 是 `NaN`，`NaN <= 0` 为假 ⇒ 上浮循环不会提前 break，
+     * 同 seq 的堆项会互相越位，堆序被破坏（实测表现为恢复条目被淘汰的顺序完全随机）。
+     * 恢复条目在同一层里是大量并列 -∞ 的，这条错法直接毁掉「层内按 lastSeq 最旧先走」。
+     */
+    private compare;
+    get size(): number;
+}
 /** 跨会话频次与最近性都保留（按 count 降序、lastSeq 降序取 top-K）。 */
 export declare class HotnessTable {
     private readonly table;
     /** 每个会话最近一条已入表文本（trim 后）：同会话相邻重复不再计入频次。 */
     private readonly lastTextBySession;
-    /** 按 lastSeq 的最小堆：evict 时取最近性最差的条目（lazy-deletion）。 */
-    private heap;
+    /**
+     * 两个按 `lastSeq` 的最小堆，**各自只装一个 tier**（lazy-deletion）：
+     * `heaps[0]` = 一次性短语（`count===1`），`heaps[1]` = 反复使用的条目（`count>=2`）。
+     * 淘汰先弹 `heaps[0]`，只有在它没有有效候选时才弹 `heaps[1]`（见 {@link evictLeastRecent}）。
+     */
+    private heaps;
+    /**
+     * 「本次插入暂时豁免」：饱和回退里，第一轮（tier=0）要**排除刚插入的那条**。
+     *
+     * 为什么必须有这个字段（不做就会死锁，实测过）：表被 `count>=2` 占满时，新插入的
+     * 一次性短语是表里**唯一**的 tier=0 候选 —— 如果不排除它，`trimToCap()` 第一轮就会
+     * 把它自己踢掉，于是它 count 永远停在 1、永远升不了层、下一句同样进不来。
+     * 排除之后第一轮无候选，回退到第二轮踢 tier=1 里最旧的那条，新短语才真正占到位置。
+     *
+     * 只在**当前这一次** `trimToCap()` 内有效（插入路径置位、finally 里立刻清空），
+     * 所以它不是一个持久的「保护名单」，不会让条目长期免于淘汰。
+     */
+    private pendingNewcomer;
     /** 变更回调（持久化脏标记来源）；缺省为纯内存用法。 */
     private readonly onChange;
     /**
@@ -96,7 +175,8 @@ export declare class HotnessTable {
     /**
      * 把表收敛到当前上限（用户**调小**时调用；记账路径上不需要，那里每进一条就淘汰一次）。
      *
-     * 淘汰顺序与记账时一致：最近性最差、且未被固定的条目先走。固定条目多于上限时
+     * 淘汰顺序与记账时一致：先一次性短语（`count===1`），层内最久没再出现的先走；
+     * 层内用尽的才动 `count>=2` 的条目。固定条目多于上限时
      * 表会**留在上限之上**——这是「固定 = 不参与淘汰」这条语义的必然结果，
      * 不是漏洞；卡片上的「固定」就是用户显式说"这句我要留着"。
      *
@@ -130,10 +210,15 @@ export declare class HotnessTable {
     /**
      * 恢复一条持久化条目（重启后由 `hotness-store` 回放持久层记录时调用）：
      *  - 表内尚无该文本 → 以恢复频次插入；lastSeq 取 -∞（「比任何活事件都旧」）：
-     *    seq 是会话内单调号，跨会话本就不可比；恢复条目排到最近性最末，
+     *    seq 是会话内单调号，跨会话本就不可比；恢复条目排到**自己 tier 的**最末，
      *    下一次真实出现（live seq > -∞）自然把 lastSeq 推进到正常轨道。
+     *    ⚠️ 它们同处 `-∞` 但**不同 tier**：`count>=2` 的存量条目不会被 live 的
+     *    一次性短语挤掉——这是 #152 生产事故的修复点（修复前它们全部并列在
+     *    同一个 seq 维度上，被每句新话逐个吃掉）。
      *  - 表内已有（open 异步窗口内 live 事件先到）→ 频次合并（live + 持久），
-     *    lastSeq 保持 live 值，并上报变更（合并值待落盘）。
+     *    lastSeq 保持 live 值，并上报变更（合并值待落盘）。合并可能让 count 跨过
+     *    tier 边界（1 → ≥2），此时也必须补一条新堆项，否则合并后的条目在堆里
+     *    还挂着 tier=0 的旧版本，会被当成一次性短语淘汰。
      * 插入不触发 onChange（数据来自持久层，回写纯浪费）；容量溢出走常规淘汰。
      */
     restoreEntry(text: string, count: number, pinned?: boolean): void;
@@ -146,20 +231,57 @@ export declare class HotnessTable {
     deleteEntry(text: string): boolean;
     /**
      * 管理操作：手工新增一条候选。表内已有该文本时只按需补固定标记（频次
-     * 不虚增——它统计的是真实输入）；新条目 count=1、lastSeq=-∞（排到最近性
-     * 最末，真实再出现时被 live seq 推进），命中常规容量淘汰。
+     * 不虚增——它统计的是真实输入）；新条目 count=1、lastSeq=-∞（排到**一次性
+     * 短语这一层**的最末，真实再出现时被 live seq 推进并升层），命中常规容量
+     * 淘汰（除非调用方传了 pinned —— 手工新增默认就是固定的）。
      */
     addEntry(text: string, pinned?: boolean): boolean;
     /** 管理操作：清空全表（持久层经 onChange(null) 同步删除）。返回删除条数。 */
     clearAll(): number;
     /**
-     * 淘汰优先级最高的条目（堆顶 = (seq, count) 最小）：
-     *  - `seq` 最小 → 最久未出现的条目先走
-     *  - 同 `seq`（如恢复条目全为 -∞）→ 低 `count` 先走
-     * 固定条目豁免。
+     * 淘汰**一个**条目，候选选择是**两轮**的：
+     *
+     * 1. **第一轮**：`count===1` 且未固定的一次性短语，按 `lastSeq` 最旧先走。
+     *    这正是 #152 的核心语义：一次性短语先于反复使用的条目出局。
+     *    这一轮里**排除刚插入的那条**（{@link pendingNewcomer}）——否则表已满且
+     *    全被 `count>=2` 占住时，新短语会「自己踢自己」，永远进不来。
+     * 2. **第二轮**（**仅当第一轮没有任何候选**）：`count>=2` 且未固定，同样 `lastSeq`
+     *    最旧先走。这轮是**饱和回退**，见下。
+     *
+     * ## 为什么需要第二轮（死锁实测）
+     * 只做第一轮时，一张全部被 `count>=2` 占满的表（`size` 已到 cap）会**冻结**：
+     * 新短语只能以 `count=1` 进来，而它在 tier=0 里是唯一的候选 ⇒ 被自己挤掉 ⇒
+     * count 永远停在 1 ⇒ 第二次出现时走同一条路径 ⇒ **永远升不了层**。实测 cap=50、
+     * 表内 50 条 tier=1 时，连说 5 句新话，5 句全被自己淘汰，表内一条都没变。
+     *
+     * 可达性（真档案 `count>=2 或 pinned` 有 **204 条**）：cap ≥ 300 时永远有空位、
+     * 死锁不可达；cap ≤ 204 时可达。而 `hotnessMaxEntries` 的区间下界正是 50，
+     * 「用户把上限调小到 50/100/200」是设置卡片上的常规操作，不是边角。
+     *
+     * ## 为什么这样安全（反向对照判据是安全绳）
+     * 第二轮只在**第一轮完全没有候选**时才发生。非饱和时（表里还有任何一条未固定的
+     * 一次性短语），tier=1 永远轮不到被踢 ⇒ #152 修复的那条性质（202/202 存活）
+     * 原样保留。这条边界由 `scripts/hotness-evict-tier-smoke.mjs` 的 ⑬ 组反向对照
+     * 钉住：一旦把回退写成「无条件」（不管有没有 tier=0 都踢 tier=1），那格必红。
+     *
+     * 固定条目不参与任何一轮（用户显式说「这句我要留着」）。
      */
     private evictLeastRecent;
-    /** 重建堆，只保留与表内当前 lastSeq 一致的有效版本（O(表大小)）。 */
+    /** 第三轮的唯一候选：刚插入的那条（若还在表内且未固定）。见 {@link evictLeastRecent}。 */
+    private pendingNewcomerVictim;
+    /**
+     * 从某个层的堆里取一个有效候选；没有则返回 undefined。
+     *
+     * validator 的三条判据都必需：
+     *  - `lastSeq` 与堆项一致（否则是这条条目更早版本留下的陈旧项）；
+     *  - `tier` 与表内当前 `count` 重算的一致（不能相信堆项里那份快照：`count` 无条件
+     *    +1，而 push 只在 seq 前进或 tier 跨边界时发生，于是跨会话合并会留下
+     *    「表内 tier=1、堆里 tier=0」的项 —— 只比 seq 就会把已升层的条目当成一次性短语淘汰）；
+     *  - `!pinned`（固定条目不参与淘汰）。
+     * 第一轮额外排除 {@link pendingNewcomer}。
+     */
+    private pickVictim;
+    /** 重建两个堆，只保留与表内当前 `(lastSeq, tier)` 一致的有效版本（O(表大小)）。 */
     private compactHeap;
     /** 消费一条会话事件（仅处理真实用户发出的 user/message）；其余事件为空操作。
      * @param sessionId - 当前会话 id；传入以启用「同会话相邻去重」。 */
