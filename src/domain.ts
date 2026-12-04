@@ -65,7 +65,7 @@ export interface SuggestGhostHotEntry {
   readonly text: string;
   /** 跨会话累计出现频次。 */
   readonly count: number;
-  /** 用户固定（管理面板置顶，不参与最近性淘汰）；仅 true 时携带。 */
+  /** 用户固定（管理面板置顶，不参与任何淘汰）；仅 true 时携带。 */
   readonly pinned?: boolean;
 }
 
