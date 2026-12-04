@@ -281,6 +281,25 @@ export declare class HotnessTable {
      * 第一轮额外排除 {@link pendingNewcomer}。
      */
     private pickVictim;
+    /**
+     * lazy 堆的**膨胀闸**：陈旧版本累积到远超过表内条目数时就重建一次。
+     *
+     * ⚠️ 这里是**既有内存泄漏的修复点**（Gitea #152 续单里查出来的，与分层淘汰无关）：
+     * 之前这段判据只在 {@link evictLeastRecent} 的末尾执行，而那个方法**只在表已超上限时**
+     * 才被调用（`trimToCap` 的 while 循环）。于是表一装满、之后又被删到上限以下时，
+     * 堆会永久失去压缩机会。实测（main 分支同款代码）：
+     *
+     *   cap=2000，10 条短语 × 5 万轮记账 ⇒ 表里 10 条、**堆里 50 万个节点**；
+     *   500 条短语 × 150 万次记账 ⇒ **堆 150 万节点、内存 +148.9 MB**。
+     *
+     * 记账路径每次 `seq` 前进都会 push 一个新版本（lazy 更新，旧版本靠 pop 时判过期），
+     * 所以「表不大、但同一批短语被反复说」是**长驻进程的常态**，不是边角形态。
+     * 现在改由 {@link pushHeap} 每次入堆后都判一次 —— 判据本身没变，只是不再依赖
+     * 「恰好发生了一次淘汰」这个前置条件。
+     */
+    private maybeCompactHeaps;
+    /** 往指定层的堆里压一条，并顺手判一次膨胀闸（见 {@link maybeCompactHeaps}）。 */
+    private pushHeap;
     /** 重建两个堆，只保留与表内当前 `(lastSeq, tier)` 一致的有效版本（O(表大小)）。 */
     private compactHeap;
     /** 消费一条会话事件（仅处理真实用户发出的 user/message）；其余事件为空操作。

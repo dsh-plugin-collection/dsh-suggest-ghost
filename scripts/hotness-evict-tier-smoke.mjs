@@ -327,5 +327,34 @@ await run('⑬ 反向对照（安全绳）：非饱和时一次性短语必须�
   for (let i = 0; i < STOCK; i++) assert.ok(has(t, `存量高频${i}`), `存量高频${i} 被一次性短语挤掉了`);
 });
 
+await run('⑭ lazy 堆膨胀闸：表**没满**时也压缩（既有内存泄漏的回归判据）', () => {
+  // 这条钉的是一个与分层淘汰无关的**既有泄漏**（Gitea #152 续单里查出来的）：
+  // `compactHeap()` 原先只在 `evictLeastRecent()` 末尾判，而那个方法**只有表超上限时**
+  // 才被调用（`trimToCap` 的 while 循环）。表一旦跌到上限以下，堆就永久失去压缩机会。
+  // 记账路径每次 seq 前进都 push 一个新版本（lazy 删除靠 pop 时判过期），所以
+  // 「表不大、同一批短语被反复说」是长驻进程常态 ⇒ 堆线性膨胀。
+  // main 分支同款代码实测：500 条短语 × 150 万次记账 ⇒ 堆 150 万节点、内存 +148.9 MB。
+  const cap = 2000; // 故意远大于下面的条数：表始终**不满**，走不到淘汰路径
+  const PHRASES = 10;
+  const ROUNDS = 5000;
+  const t = new HotnessTable(undefined, undefined, () => cap);
+  let seq = 0;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    for (let k = 0; k < PHRASES; k += 1) t.recordUserText(`短语${k}`, seq++, `s${round % 50}`);
+  }
+  const heaps = Reflect.get(t, 'heaps');
+  const heapSize = heaps[0].size + heaps[1].size;
+  const tableSize = t.size;
+  // 判据用**可推导的上界**：阈值是 tableSize × 4 + 64（常数项留给小表），
+  // 压缩是懒的（每次 push 后判一次），所以实际会略高于阈值 —— 允许一次重建的余量。
+  const bound = tableSize * 4 + 64;
+  assert.ok(heapSize <= bound * 2,
+    `表 ${tableSize} 条（上限 ${cap}，从未触发淘汰）却堆了 ${heapSize} 个节点，上界约 ${bound}：`
+    + '膨胀闸没在「表没满」的路径上生效 —— 长驻进程会持续吃内存（修复前这一格是 '
+    + `${PHRASES * ROUNDS} 个节点）`);
+  assert.equal(tableSize, PHRASES, `表应稳定在 ${PHRASES} 条（上限 ${cap} 没到），实际 ${tableSize}`);
+  console.log(`      表 ${tableSize} 条 / 上限 ${cap}（从未淘汰）⇒ 堆 ${heapSize} 节点，上界约 ${bound}`);
+});
+
 console.log(failed === 0 ? '\n✅ hotness-evict-tier-smoke: 全部通过' : `\n❌ hotness-evict-tier-smoke: ${failed} 条不合格`);
 process.exit(failed === 0 ? 0 : 1);

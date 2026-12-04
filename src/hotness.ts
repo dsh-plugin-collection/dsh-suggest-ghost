@@ -341,7 +341,7 @@ export class HotnessTable {
       } finally {
         this.pendingNewcomer = undefined;
       }
-      this.heaps[evictionTier(1)].push(clean, entry.lastSeq, evictionTier(1), 1);
+      this.pushHeap(0, clean, entry.lastSeq, 1);
       this.onChange?.(clean, entry);
       return;
     }
@@ -359,7 +359,7 @@ export class HotnessTable {
     // lazy 更新：新版本入堆；旧版本在 evict 时经 validator 判过期
     // 惰性丢弃（只保留「seq 与表内当前 lastSeq 一致、且 tier 与表内当前 count 一致」的版本）。
     if (seqAdvanced || tierBefore !== tierAfter) {
-      this.heaps[tierAfter].push(clean, prev.lastSeq, tierAfter, prev.count);
+      this.pushHeap(tierAfter, clean, prev.lastSeq, prev.count);
     }
     this.onChange?.(clean, prev);
   }
@@ -391,7 +391,7 @@ export class HotnessTable {
       // 「满了就踢最旧的那条」的可预测性。豁免存在的唯一理由是防**死锁**
       // （新短语把自己踢掉 ⇒ count 永远停在 1 ⇒ 表冻结），而恢复条目下一句真实
       // 出现时会走 `recordUserText`，那条路径上有豁免。
-      this.heaps[evictionTier(count)].push(clean, entry.lastSeq, evictionTier(count), count);
+      this.pushHeap(evictionTier(count), clean, entry.lastSeq, count);
       this.trimToCap();
       return;
     }
@@ -401,7 +401,7 @@ export class HotnessTable {
     // 持久层的固定标记以「或」合并：任一侧固定即保持固定（用户显式操作不因合并丢失）。
     if (pinned && !prev.pinned) prev.pinned = true;
     if (tierBefore !== tierAfter) {
-      this.heaps[tierAfter].push(clean, prev.lastSeq, tierAfter, prev.count);
+      this.pushHeap(tierAfter, clean, prev.lastSeq, prev.count);
     }
     this.onChange?.(clean, prev);
   }
@@ -446,7 +446,7 @@ export class HotnessTable {
       } finally {
         this.pendingNewcomer = undefined;
       }
-      this.heaps[evictionTier(1)].push(clean, entry.lastSeq, evictionTier(1), 1);
+      this.pushHeap(0, clean, entry.lastSeq, 1);
       this.onChange?.(clean, entry);
       return true;
     }
@@ -511,8 +511,7 @@ export class HotnessTable {
     // 堆被**整轮弹空**时也要重建：`popValid` 会把被判陈旧的项直接丢掉，所以
     // 「表里全是固定条目」这种一轮零进展的局面会把堆清空 —— 之后再 push 只有新条目，
     // 堆里就再也没有可竞争的项了（固定豁免的另一面，必须靠重建把其余条目放回去）。
-    const heapSize = this.heaps[0].size + this.heaps[1].size;
-    if ((heapSize === 0 && this.table.size > 0) || heapSize > this.table.size * 4 + 64) this.compactHeap();
+    this.maybeCompactHeaps();
   }
 
   /** 第三轮的唯一候选：刚插入的那条（若还在表内且未固定）。见 {@link evictLeastRecent}。 */
@@ -546,6 +545,37 @@ export class HotnessTable {
       if (tier === 0 && !includeNewcomer && text === this.pendingNewcomer) return false;
       return true;
     });
+  }
+
+  /**
+   * lazy 堆的**膨胀闸**：陈旧版本累积到远超过表内条目数时就重建一次。
+   *
+   * ⚠️ 这里是**既有内存泄漏的修复点**（Gitea #152 续单里查出来的，与分层淘汰无关）：
+   * 之前这段判据只在 {@link evictLeastRecent} 的末尾执行，而那个方法**只在表已超上限时**
+   * 才被调用（`trimToCap` 的 while 循环）。于是表一装满、之后又被删到上限以下时，
+   * 堆会永久失去压缩机会。实测（main 分支同款代码）：
+   *
+   *   cap=2000，10 条短语 × 5 万轮记账 ⇒ 表里 10 条、**堆里 50 万个节点**；
+   *   500 条短语 × 150 万次记账 ⇒ **堆 150 万节点、内存 +148.9 MB**。
+   *
+   * 记账路径每次 `seq` 前进都会 push 一个新版本（lazy 更新，旧版本靠 pop 时判过期），
+   * 所以「表不大、但同一批短语被反复说」是**长驻进程的常态**，不是边角形态。
+   * 现在改由 {@link pushHeap} 每次入堆后都判一次 —— 判据本身没变，只是不再依赖
+   * 「恰好发生了一次淘汰」这个前置条件。
+   */
+  private maybeCompactHeaps(): void {
+    const heapSize = this.heaps[0].size + this.heaps[1].size;
+    // 阈值：表条目数的 4 倍 + 64（常数项留给小表，避免 O(n) 重建过于频繁）。
+    // 「堆被整轮弹空但表非空」也要重建：popValid 会把判为陈旧的项直接丢掉，所以
+    // 「表里全是固定条目」这种一轮零进展的局面会把堆清空 —— 之后再 push 只有新条目，
+    // 堆里就再也没有可竞争的项了（固定豁免的另一面，必须靠重建把其余条目放回去）。
+    if ((heapSize === 0 && this.table.size > 0) || heapSize > this.table.size * 4 + 64) this.compactHeap();
+  }
+
+  /** 往指定层的堆里压一条，并顺手判一次膨胀闸（见 {@link maybeCompactHeaps}）。 */
+  private pushHeap(tier: 0 | 1, text: string, seq: number, count: number): void {
+    this.heaps[tier].push(text, seq, tier, count);
+    this.maybeCompactHeaps();
   }
 
   /** 重建两个堆，只保留与表内当前 `(lastSeq, tier)` 一致的有效版本（O(表大小)）。 */
