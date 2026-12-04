@@ -70,6 +70,25 @@ check('英文说明长度 ≤ 200', () => {
   assert.deepEqual(long, []);
 });
 
+// 新增的 `placeholder` 逐字段值也是用户可见文案 ⇒ 一并进闸（与 `hint` 同一条口径）。
+// 不加这一项的话，`multiline` 第二个读者（目录排除表）的占位串就成了文案闸的盲区。
+check('多行框的逐字段占位提示也过同一道文案闸', () => {
+  const phStart = region.indexOf('placeholder: {');
+  assert.ok(phStart > 0, '找不到 `placeholder` 声明（已改成别的形态就要同步改这条判据）');
+  const block = region.slice(phStart, phStart + 600);
+  const zhPh = [...block.matchAll(/zh: '([^']*)'/g)].map((m) => m[1]);
+  const enPh = [...block.matchAll(/en: '([^']*)'/g)].map((m) => m[1]);
+  assert.ok(zhPh.length >= 1 && enPh.length >= 1, '占位提示必须双语');
+  for (const text of zhPh) {
+    for (const re of BANNED) assert.ok(!re.test(text), `${re} 出现在占位提示里：${text.slice(0, 40)}`);
+    assert.ok(text.length <= 130, `占位提示 ${text.length} 字，超过 130 就是在写小作文`);
+  }
+  for (const text of enPh) {
+    for (const re of BANNED) assert.ok(!re.test(text), `${re} 出现在占位提示里：${text.slice(0, 40)}`);
+    assert.ok(text.length <= 200, `占位提示 ${text.length} 字符，超过上限`);
+  }
+});
+
 check('没有空说明', () => {
   assert.ok(zh.every((s) => s.trim() !== ''), '存在空的中文说明');
   assert.ok(en.every((s) => s.trim() !== ''), '存在空的英文说明');

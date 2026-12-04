@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 修复
+
+- **无人在场的会话不再调模型（Gitea #227）**。`handleTurnEnd` / `handleComplete` /
+  `handleRegen` 三条 LLM 路径的入口闸此前只有全局开关，于是**输入框前面根本没人的会话**
+  每跑完一轮也发一次辅助请求，生成出来再按会话归属丢掉。实测读数（只读会话日志）：
+  `~/.dsh/sessions/--home-wujue-workspace-apbot-broadcast--` 下 1932 个会话（其中 1875 个是
+  `webhook-*`）、累计 **4071 个 `turn/end(completed)`**。
+  两处改动：
+  1. **子代理会话无条件跳过**（`session.header.origin === 'subagent'`）。这是结构性事实而非
+     用户偏好，所以**刻意不给开关**——做成配置项等于让用户能"打开"一个永远没人看的会话。
+  2. 新增 **`llmExcludeCwd`**（默认空串 = 不排除任何人）：一行一个完整路径，按
+     `session.header.cwd` 的**目录边界**匹配，命中即跳过上述三条模型路径；历史前缀补全与
+     热度统计照常（它们不花钱）。
+  判据本体抽成纯函数 `src/audience-scope.ts`（理由与 `completion-gate.ts` 同一条：判据长在
+  async 闭包里就离线测不到，「为什么这次没生成」只能靠猜）。三条**顺序**判据都由断言钉住：
+  - 子代理先于目录被归因（反过来用户会照着日志去改配置，改完发现仍不出东西）；
+  - 建议侧排在全局 `llmEnabled` **之后**（反过来会「省了 token、留下写入」）；
+  - 三条路径的闸都在发起调用**之前**（放到之后等于先花钱再丢掉）。
+  ⚠️ **目录边界不是裸前缀**：`/a/app` 不命中 `/a/app2`。这是本功能最容易长成的错形态，变异
+  实测变红（`scripts/audience-scope-smoke.mjs` R1）。
+  ⚠️ **留痕不含路径正文**（日志落盘）：只报规则序号（1 起，与用户在编辑器里数的一致）。
+  三条路径各留一行，`debug` 级——被排除的目录命中是用户自己配的常态，不是故障。
+
 ### 性能
 
 - **热表落盘减重 + flush 写次数守卫（Gitea #152）**。热表落在 storage-json 的 `single`

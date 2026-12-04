@@ -112,6 +112,11 @@ const SETTING_SPECS: Record<keyof FlatConfig, FieldSpec> = {
   model: STR(true),
   // —— 开关与阈值（#19 现象的主体）——
   llmEnabled: BOOL,
+  // #227：不生成建议的项目目录（默认空串 = 不排除任何人）。
+  // `STR(true)` —— 空串是**合法值**（「清空回不排除」），用 `STR(false)` 会让那个动作
+  // 写不进去并回落 boot 值，正是 #19 的形态。不在这里做格式校验：解析与归一化在
+  // `audience-scope.ts`，那边才有离线判据（两处判据迟早分叉）。
+  llmExcludeCwd: STR(true),
   // #47：会话路由继承开关（默认关）。不登记就写不进、也读不出。
   inheritSessionRoute: BOOL,
   // 流式投递（#108，默认关）。这是**配置键**，不是 volatile 载体格 ⇒ 不进 TRANSPORT_KEYS；

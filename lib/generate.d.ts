@@ -55,6 +55,11 @@ export interface Config {
     acceptKey?: string;
     /** LLM 下一条建议开关（默认开）；关闭后每回合不再调用建议模型。 */
     llmEnabled?: boolean;
+    /**
+     * 不生成建议的项目目录（#227，默认空串 = 不排除）。一行一条，匹配
+     * `session.header.cwd` 的目录边界；判据本体在 `audience-scope.ts`。
+     */
+    llmExcludeCwd?: string;
     /** 流式投递（#108，默认关）：开=建议逐帧走 typert stream，关=与今天逐字一致。 */
     streamingDelivery?: boolean;
     /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
@@ -107,6 +112,8 @@ export interface Config {
  */
 export interface EditableConfig {
     llmEnabled?: Volatile<boolean> | boolean;
+    /** 不生成建议的项目目录（#227）；volatile，空串合法（= 不排除）。 */
+    llmExcludeCwd?: Volatile<string> | string;
     streamingDelivery?: Volatile<boolean> | boolean;
     /** 生成中的光标呼吸（C1，默认关）。 */
     caretGlowEnabled?: Volatile<boolean> | boolean;
@@ -161,6 +168,8 @@ export type ResolvedPluginConfig = Config & EditableConfig;
 /** 拍平后的配置：策略字段 + 可调字段，全部是裸值。 */
 export type FlatConfig = Config & {
     llmEnabled: boolean;
+    /** 不生成建议的项目目录（#227）；空串 = 不排除。 */
+    llmExcludeCwd: string;
     streamingDelivery: boolean;
     /** 生成中的光标呼吸（C1，默认关）。 */
     caretGlowEnabled: boolean;

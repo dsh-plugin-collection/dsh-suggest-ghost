@@ -43,6 +43,11 @@ export interface PluginConfigValues {
     provider: Volatile<string>;
     model: Volatile<string>;
     llmEnabled: Volatile<boolean>;
+    /**
+     * 不生成建议的项目目录（#227）。空串合法（= 不排除），所以是 `Volatile<string>`
+     * 而不是可选字段——内核投影表单要求它在，缺失就等于设置页少一项。
+     */
+    llmExcludeCwd: Volatile<string>;
     suggestionReasoningEffort: Volatile<string>;
     streamingDelivery: Volatile<boolean>;
     caretGlowEnabled: Volatile<boolean>;
@@ -121,6 +126,25 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     inheritSessionRoute: z<boolean, boolean, "volatile-defined">;
     /** LLM 下一条建议开关（默认开）；关闭后每回合不再调用建议模型。 */
     llmEnabled: z<boolean, boolean, "volatile-defined">;
+    /**
+     * **不生成建议的项目目录**（Gitea #227，默认空串 = 不排除任何人）。
+     *
+     * 一行一条，按 `session.header.cwd` 的**目录边界**匹配（`/a/app` 不命中 `/a/app2`，
+     * 判据在 `src/audience-scope.ts`，冒烟逐格断言）。命中则跳过**建议 / 停顿续写 / 换一条**
+     * 三条模型路径；历史前缀补全与热度统计照常——它们不花钱。
+     *
+     * 为什么这一项必须是字符串而不是结构化数组：设置表单只投影 `.volatile()` 的标量
+     * （`dsh-settings` 的 `volatileForm()` 递归下探、遇非标量节点整支丢弃），
+     * 数组在设置页上会**整项消失**。多行文本是这条链上唯一能表达列表的形态，
+     * 与 `suggestionPrompt` / `completionPrompt` 同一套路。
+     *
+     * 空串是**合法值**（= 不排除），所以不能写 `min(1)`：那会让「清空回不排除」写不进去，
+     * 与 `dismissKey` / 提示词同一条判据。
+     *
+     * 无人在场还有另一种形态——子代理会话（`header.origin === 'subagent'`）——
+     * 那是结构事实，本插件**无条件跳过**，刻意不给开关（见 `audience-scope.ts` 模块头）。
+     */
+    llmExcludeCwd: z<string, string, "volatile-defined">;
     /**
      * 「下一条建议」这次辅助调用的推理档位（#35）。
      *
@@ -405,6 +429,25 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     inheritSessionRoute: z<boolean, boolean, "volatile-defined">;
     /** LLM 下一条建议开关（默认开）；关闭后每回合不再调用建议模型。 */
     llmEnabled: z<boolean, boolean, "volatile-defined">;
+    /**
+     * **不生成建议的项目目录**（Gitea #227，默认空串 = 不排除任何人）。
+     *
+     * 一行一条，按 `session.header.cwd` 的**目录边界**匹配（`/a/app` 不命中 `/a/app2`，
+     * 判据在 `src/audience-scope.ts`，冒烟逐格断言）。命中则跳过**建议 / 停顿续写 / 换一条**
+     * 三条模型路径；历史前缀补全与热度统计照常——它们不花钱。
+     *
+     * 为什么这一项必须是字符串而不是结构化数组：设置表单只投影 `.volatile()` 的标量
+     * （`dsh-settings` 的 `volatileForm()` 递归下探、遇非标量节点整支丢弃），
+     * 数组在设置页上会**整项消失**。多行文本是这条链上唯一能表达列表的形态，
+     * 与 `suggestionPrompt` / `completionPrompt` 同一套路。
+     *
+     * 空串是**合法值**（= 不排除），所以不能写 `min(1)`：那会让「清空回不排除」写不进去，
+     * 与 `dismissKey` / 提示词同一条判据。
+     *
+     * 无人在场还有另一种形态——子代理会话（`header.origin === 'subagent'`）——
+     * 那是结构事实，本插件**无条件跳过**，刻意不给开关（见 `audience-scope.ts` 模块头）。
+     */
+    llmExcludeCwd: z<string, string, "volatile-defined">;
     /**
      * 「下一条建议」这次辅助调用的推理档位（#35）。
      *

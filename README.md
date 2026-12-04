@@ -68,7 +68,7 @@ dsh plugin --profile web add .
 
 | 分组 | 字段 |
 |---|---|
-| LLM 下一条建议 | 启用开关、输入字节上限、输出令牌上限、建议字符上限、参考回合数、转录字符预算、长会话摘要（开关 + 摘要字符预算）、超时（毫秒）、provider / model 路由、允许继承会话路由 `inheritSessionRoute`（默认关）、流式投递 `streamingDelivery`（默认关）、建议推理档位 `suggestionReasoningEffort`（默认为空 = 不传）、建议提示词 `suggestionPrompt`（默认为空 = 内置模板） |
+| LLM 下一条建议 | 启用开关、输入字节上限、输出令牌上限、建议字符上限、参考回合数、转录字符预算、长会话摘要（开关 + 摘要字符预算）、超时（毫秒）、provider / model 路由、允许继承会话路由 `inheritSessionRoute`（默认关）、流式投递 `streamingDelivery`（默认关）、建议推理档位 `suggestionReasoningEffort`（默认为空 = 不传）、建议提示词 `suggestionPrompt`（默认为空 = 内置模板）、**不生成建议的项目目录 `llmExcludeCwd`（默认为空 = 不限；一行一个完整路径，命中该目录的会话不再调模型）** |
 | 历史前缀补全 | 启用开关、跨会话搜索、最大历史条目（0 = 不限）、最少输入字符、**热表条目上限 `hotnessMaxEntries`（默认 2000，区间 50–10000）** |
 | 停顿续写 | 启用开关、停顿时长（默认 100ms）、最少输入字符、续写长度上限、续写上下文上限 `completionContextChars`（默认 2000）、续写推理档位 `completionReasoningEffort`（默认为空 = 不传）、续写提示词 `completionPrompt`（默认为空 = 内置模板） |
 | 键位 | 六个动作全部可自定义：`acceptKey`（下一条建议的采纳）、`localAcceptKey`（历史补全 / 停顿续写的采纳，默认 Tab）、`wordAcceptKey`（逐词采纳，默认 `→`）、`regenKey`（换一条，默认 `Alt+G`）、`dismissKey`（关闭幽灵，默认 `Esc`，留空 = 不接管这个动作）、`forgetKey`（别再补这句，默认 `Alt+X`）。逐词采纳与换一条两个开关挂在各自动作行上 |
