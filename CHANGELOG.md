@@ -26,6 +26,10 @@ All notable changes to this project will be documented in this file.
   实测变红（`scripts/audience-scope-smoke.mjs` R1）。
   ⚠️ **留痕不含路径正文**（日志落盘）：只报规则序号（1 起，与用户在编辑器里数的一致）。
   三条路径各留一行，`debug` 级——被排除的目录命中是用户自己配的常态，不是故障。
+  **行为面另有真接线层取证**：新 e2e `scripts/audience-scope-e2e.mjs`（真 `Context` + 真
+  `dsh-session` + 假 llm 服务 + 真 `turn/end`），5 格逐格断言「发了没发、归因到哪一条」。
+  四条变异实测各自只红对应那一格（删闸 → B/C 红；换归因顺序 → 只有 C 红；裸前缀 → 只有 B2 红；
+  规则号 0 起 → B 红）⇒ 红的位置能指出坏在哪，不是整条链一起坏。
 
 ### 性能
 
