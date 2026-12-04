@@ -180,8 +180,9 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyMinChars: z<number, number, "volatile-defined">;
     /**
      * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
-     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，
-     * flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB。推导写在 `src/hotness.ts` 的常量上方。
+     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈362 B（真档案 2000 条 / 707 KB），
+     * 而存储域每次写都是全量重写 + fsync，flush 时机是回合结束。推导写在 `src/hotness.ts`
+     * 的常量上方（含 #152 之后「只落盘 count>=2」使每回合 I/O 约降 5 倍的说明）。
      */
     hotnessMaxEntries: z<number, number, "volatile-defined">;
     /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
@@ -463,8 +464,9 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyMinChars: z<number, number, "volatile-defined">;
     /**
      * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
-     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，
-     * flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB。推导写在 `src/hotness.ts` 的常量上方。
+     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈362 B（真档案 2000 条 / 707 KB），
+     * 而存储域每次写都是全量重写 + fsync，flush 时机是回合结束。推导写在 `src/hotness.ts`
+     * 的常量上方（含 #152 之后「只落盘 count>=2」使每回合 I/O 约降 5 倍的说明）。
      */
     hotnessMaxEntries: z<number, number, "volatile-defined">;
     /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
