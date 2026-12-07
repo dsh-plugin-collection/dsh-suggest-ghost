@@ -345,10 +345,59 @@ export interface LiveSettingsReader {
   revision(): number | undefined;
   /** 累计现读 describe() 的次数（smoke 用它验证热路径成本上界）。 */
   refreshCount(): number;
+  /**
+   * **本次刷新代**里 `describe()` 的原始结果（与 {@link LiveSettingsReader.current}
+   * 共用同一份缓存 ⇒ 同一代只 describe 一次）。
+   *
+   * 存在的理由（Gitea #231 B）：传输载体 `_ops` / `_push` / `_hot` / `_residual`
+   * 的读面（`index.ts` 的 `readChannel`）本来各自 `describe()` 一遍——启动期连续读
+   * 5 次就是 5 次全档遍历（本机 profile 约 26k–34k 字符 / 58 个命名空间）。让它们
+   * 与 `effective()` 共用同一代的结果之后，「一次推送 / 一次事件处理至多一次
+   * describe()」才成为可断言的不变量，而不是靠调用点自律。
+   *
+   * **新鲜性由刷新代保证，不由这个返回值保证**：`invalidate()`（`document-updated`
+   * 事件、以及我们自己写成功之后的标脏）会开新的一代，下一次读先现 describe 再取
+   * 行——所以刚写进 `_ops` 的新载荷不会被上一代的结果吃掉。这正是 #19 与「complete
+   * 永远到不了宿主」那条故障形态的防线：本函数**绝不允许**退化成「宁可能陈旧的
+   * 缓存」。
+   *
+   * 服务未注入 / describe 抛异常时返回 `undefined`（调用方自行回退，见 readChannel）。
+   */
+  describeOnce(): unknown;
+  /**
+   * 我们**自己发起**的一笔 `settings.update`（写传输载体）**成功之后**调用一次。
+   *
+   * 为什么不直接在写成功之后 `invalidate()`：真实内核里 `update → write →
+   * configEditor.edit(回调里 describe())`，那次 describe() 自己就 emit 了
+   * `settings/document-updated`，我们的 handler 随即 `invalidate()` 并回读——写成功
+   * 之后的无条件标脏只会**多开一代**、多付一次全档遍历，却没换来任何新鲜性。
+   *
+   * 但也不能把「内核会 emit」当成我们的保证（那是别人的实现细节）。所以这里置一个
+   * 标记：**下一次读**若发现「这一代还没有现读过」就自己补一次。两种情形都对——
+   * 内核确实 emit 了 ⇒ 那次 emit 触发的重读会顺手撤掉标记，不多花一次；内核没 emit
+   * （另一代 / 另一实现）⇒ 我们**自己**补这一次，写前的旧载荷绝不留到下一次消费。
+   *
+   * 标记打在 `settings.update` **成功之后**（不是发起时）：写在途期间的 describe 可能
+   * 早于落盘，用它来撤标记就等于承认一份写前的值——那样 `_ops` 会读到旧载荷。
+   */
+  noteWrite(): void;
 }
 
 /** 空覆盖值常量：未注入 / 失败时返回它，调用方 `merge` 后等价于 boot 视图。 */
 const NO_OVERRIDE: Partial<FlatConfig> = Object.freeze({});
+
+/**
+ * `describeOnce()` 在一次读里最多愿意走几代（Gitea #231 B）。
+ *
+ * 为什么要有上界：`describe()` 在真实内核里会**同步 emit** `settings/document-updated`
+ * （`dsh-settings` 的 `describe()` 里 `previous.raw !== raw` 那一支），我们的 handler
+ * 又会 `invalidate()` 并回读——于是一次 `describeOnce()` 可能被推进到下一代、再
+ * describe 一次。正常路径一拍就收敛（describe 返回前就已把 `revisions` 更新，
+ * 嵌套那次 raw 不再变 ⇒ 不再 emit），但这是**别人实现细节**决定的东西，不能靠它
+ * 兜住一个无界递归。到上界就返回最后那份并把它标成不干净（下一次读重取），
+ * 绝不把旧代当权威源。
+ */
+const DESCRIBE_ONCE_MAX_ATTEMPTS = 3;
 
 /** 浅合并（调用方不给 merge 策略时用）。 */
 function shallowMerge(boot: FlatConfig, override: Partial<FlatConfig>): FlatConfig {
@@ -404,10 +453,36 @@ export function createLiveSettings(options: LiveSettingsOptions): LiveSettingsRe
   let mergedOverride: Partial<FlatConfig> | undefined;
   let merged: FlatConfig | undefined;
   let dirty = true;
+  /**
+   * 「我们自己刚写过一笔设置」的标记（见 {@link LiveSettingsReader.noteWrite}）。
+   *
+   * 与 `dirty` 分开是因为**代价不同**：事件驱动的标脏是免费的（本来就要重读一次），
+   * 而「写成功之后再补一次重读」是**加法**——真实内核里 `update()` 到写盘之间会自己
+   * describe 一次并 emit，handler 随即标脏重读，再无条件标脏就是白开一代。所以这个
+   * 标记只在「读的时候发现这一代还没人读过」时才转成一次现读。
+   */
+  let writePending = false;
   let refreshing = false;
   let refreshes = 0;
   let lastRefreshAt = Number.NEGATIVE_INFINITY;
+  /**
+   * 本次刷新代 `describe()` 的**原始结果**（Gitea #231 B 的「同一代只 describe 一次」）。
+   *
+   * 与 `override` 同生共死：`refresh()` 成功时一起写、`invalidate()` 时一起作废。
+   * 分开存是必要的——`override` 是白名单提炼后的设置覆盖值，`_ops` / `_push` 这些
+   * 传输载体**故意**不在里面（见模块头），而读面需要原始行。
+   */
+  let describedRaw: unknown;
+  /** `describedRaw` 是否属于当前这一代（false = 无权威结果，调用方自行回退）。 */
+  let describedFresh = false;
 
+  /**
+   * 真正现读一次，并把结果留在本代缓存里。
+   *
+   * 失败时**同时**把 `describedFresh` 置假：调用方拿不到上一代的行——上一代可能是
+   * describe 抛异常之前那份，拿它当权威源就是「宁可能陈旧的缓存」，正是 #19 与
+   * `_ops` 消费那条故障形态禁止的。
+   */
   const refresh = (): void => {
     lastRefreshAt = now();
     refreshes += 1;
@@ -417,6 +492,7 @@ export function createLiveSettings(options: LiveSettingsOptions): LiveSettingsRe
     } catch (error) {
       // 权威源不可用：保住现有快照，清脏停止每次读都重试（TTL / 事件会再试）。
       dirty = false;
+      describedFresh = false;
       emit?.({
         ok: false,
         applied: 0,
@@ -433,9 +509,15 @@ export function createLiveSettings(options: LiveSettingsOptions): LiveSettingsRe
       // 回调里显式 invalidate()**，所以不需要保持脏来等——反过来，若这里保持脏，
       // 「describe 正常但没有本 ns 行」会让每次读都付一次全量 describe() 遍历。
       dirty = false;
+      describedFresh = false;
       emit?.({ ok: false, applied: 0, revision: lastRevision, reason: 'row-missing' });
       return;
     }
+    // 原始行留下（传输载体的读面要用）：与 `override` 同一个代、同一份 describe()。
+    describedRaw = described;
+    describedFresh = true;
+    // 这一代已经现读过 ⇒ 我们自己那笔写的新值已经在里面了，标记可以撤。
+    writePending = false;
     const next = pickLiveSettings(row.value);
     lastRevision = typeof row.revision === 'number' ? row.revision : undefined;
     dirty = false;
@@ -449,9 +531,12 @@ export function createLiveSettings(options: LiveSettingsOptions): LiveSettingsRe
     });
   };
 
-  const current = (): Partial<FlatConfig> => {
-    // 脏（事件驱动 / 首次 / 注入就位）或 TTL 到期才现读；重入时直接拿缓存。
-    if (!refreshing && (dirty || now() - lastRefreshAt >= staleAfterMs)) {
+  /**
+   * 脏或过 TTL 才现读；重入时直接拿缓存（不做嵌套 describe）。
+   * @returns 这一次读之后「本代缓存是否是权威结果」。
+   */
+  const ensureFresh = (): boolean => {
+    if (!refreshing && (dirty || writePending || now() - lastRefreshAt >= staleAfterMs)) {
       refreshing = true;
       try {
         refresh();
@@ -459,7 +544,43 @@ export function createLiveSettings(options: LiveSettingsOptions): LiveSettingsRe
         refreshing = false;
       }
     }
+    return describedFresh;
+  };
+
+  const current = (): Partial<FlatConfig> => {
+    ensureFresh();
     return override;
+  };
+  /**
+   * 原始 describe 结果的「同一代只读一次」入口（见 {@link LiveSettingsReader.describeOnce}）。
+   *
+   * **它必须比 `current()` 更小心**：`current()` 读的是一个已被校验、被记忆化的
+   * 覆盖值，晚一代不过是「设置生效晚一拍」；而这里读的是**传输载荷**（`_ops`），
+   * 晚一代就等于「上一笔 op 被当成当前值」⇒ 判重把新载荷与旧载荷混同 ⇒ complete
+   * 永远到不了宿主。所以多了一步：本代结果若在**取回它的这一拍**里被 `invalidate()`
+   * 推进到了下一代（内核 `describe()` 同步 emit 就会这样），就**当场再 describe 一次**
+   * 取新代的结果，最多 `DESCRIBE_ONCE_MAX_ATTEMPTS` 次。
+   *
+   * `dirty` 与 `describedFresh` 都表示「本代不可用」；前者的语义是「下次读重取」，
+   * 后者的语义是「这一拍里已经作废」——两者分开，才分得清「本来就没取到」与
+   * 「取到了但被自己的事件推翻了」。
+   */
+  const describeOnce = (): unknown => {
+    ensureFresh();
+    const observed = refreshes;
+    let attempts = 0;
+    while (describedFresh && refreshes === observed && dirty && attempts < DESCRIBE_ONCE_MAX_ATTEMPTS) {
+      // 这一拍里被 invalidate() 推进了：本代的结果已经不是最新，现读一次再取。
+      attempts += 1;
+      ensureFresh();
+    }
+    if (!describedFresh) return undefined;
+    if (dirty) {
+      // 到上界仍被推进（或重入保护挡住了刷新）：**不把这份当权威源**，
+      // 留给下一次读——宁可多一次 describe，也不返回一份可能陈旧的行。
+      return undefined;
+    }
+    return describedRaw;
   };
   const snapshot = (boot: FlatConfig): FlatConfig => {
     const next = current();
@@ -475,8 +596,19 @@ export function createLiveSettings(options: LiveSettingsOptions): LiveSettingsRe
     snapshot,
     invalidate: () => {
       dirty = true;
+      // 传输载体的读面与 `effective()` 共用同一代：作废必须一起作废，否则 `_ops`
+      // 会读到「自己写之前」的载荷（见 describeOnce 的注释）。
+      describedFresh = false;
+      describedRaw = undefined;
     },
     revision: () => lastRevision,
     refreshCount: () => refreshes,
+    describeOnce,
+    noteWrite: () => {
+      // 只置标记、**不**作废：作废会让下一读无条件多付一次 describe，而真实内核在
+      // 写完到 emit 之间已经描述过一次（那一刻我们的 handler 会标脏）。标记的语义
+      // 是「若这一代还没被读过，就读一次」，正好覆盖「内核没 emit」那条理论路径。
+      writePending = true;
+    },
   };
 }
