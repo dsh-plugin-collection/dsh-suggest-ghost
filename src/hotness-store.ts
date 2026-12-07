@@ -756,6 +756,7 @@ const opsPayloadSchema = z.object({
       // `restore` 只从忽略表里摘掉。两者都幂等（重复按同一个键不产生第二次写）。
       z.object({ op: z.literal('forget'), text: z.string().min(1).max(RECORD_TEXT_MAX_CHARS) }),
       z.object({ op: z.literal('restore'), text: z.string().min(1).max(RECORD_TEXT_MAX_CHARS) }),
+      z.object({ op: z.literal('locate'), sessionId: z.string().min(1) }),
       z.object({ op: z.literal('pull'), sessionId: z.string().min(1) }),
       z.object({ op: z.literal('complete'), sessionId: z.string().min(1), draft: z.string().min(1) }),
       // #127 重出。载荷**不带被拒正文**（只带它的 32 位摘要）：`_ops` 会落进 profile 文档，

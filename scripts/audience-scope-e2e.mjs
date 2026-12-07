@@ -88,7 +88,13 @@ function makeMedium(initial = {}) {
   let document = structuredClone(initial);
   return {
     read: (ns) => structuredClone(document[ns] ?? {}),
-    merge: (ns, patch) => { document = { ...document, [ns]: { ...document[ns], ...structuredClone(patch) } }; },
+    merge: (ns, patch) => {
+      // 探针：把每次写入的键打出来（'null' 是 EMPTY_PUSH，代表消费后的清空）。
+      if (process.env.E2E_MERGE_TRACE === '1') {
+        console.log('     [merge]', ns, Object.keys(patch).join(','));
+      }
+      document = { ...document, [ns]: { ...document[ns], ...structuredClone(patch) } };
+    },
   };
 }
 function installSettingsService(root, medium) {
@@ -258,6 +264,55 @@ const CASES = [];
     ok: calls === 1,
     detail: `新发起请求 ${calls} 次（期望 1）。与 B 同一 cwd、只差配置 ⇒ 结论只能来自那道闸。` +
       '这一格防的是「清空写不进去、生效值停在旧值」那个 #19 老形状。',
+  });
+}
+
+// ── 5e. `locate` op：设置页问「这个会话的目录是多少」，应答必须带真 cwd ────────────
+//
+// 这条判据的另一面（卡片真的画出按钮）只能靠真界面，本 harness 不做 DOM；
+// 但「宿主能不能答出 cwd」是整条按钮链的地基，答不出就一切白搭，所以在这里钉。
+{
+  const CWD = '/home/someone/workspace/locate-case';
+  const ses = root.sessions.create('case-locate', { meta: { cwd: CWD } });
+  // 读**热格** `_hot`：`sessionCwd` 的指纹在热格里（建议格在 `locate` 时根本没变，
+  // 放进建议格会因「不脏」而一次都写不出去——这正是本条判据要钉的形状）。
+  const readHot = () => {
+    const raw = medium.read(NS)._hot;
+    if (typeof raw !== 'string' || raw === '' || raw === 'null') return null;
+    try { return JSON.parse(raw); } catch { return null; }
+  };
+  const before = readHot();
+  await settings.update(NS, {
+    _ops: JSON.stringify({ rev: 9001, ops: [{ op: 'locate', sessionId: ses.id }] }),
+  });
+  let after = null;
+  for (let t = 0; t < 300; t += 1) {
+    after = readHot();
+    if (after !== null && typeof after.sessionCwd === 'string') break;
+    await sleep(10);
+  }
+
+  CASES.push({
+    name: 'E locate op ⇒ 应答载荷带 sessionCwd（设置页按钮的地基）',
+    ok: after !== null && after.sessionCwd === CWD,
+    detail: `应答 sessionCwd=${JSON.stringify(after?.sessionCwd ?? null)}（期望 ${JSON.stringify(CWD)}）；`
+      + `操作前那一格=${JSON.stringify(before?.sessionCwd ?? null)}`,
+  });
+  // 反面：会话不存在时必须答 null（不是沉默）——沉默会让卡片一直等、按钮永不出现。
+  await settings.update(NS, {
+    _ops: JSON.stringify({ rev: 9002, ops: [{ op: 'locate', sessionId: 'no-such-session' }] }),
+  });
+  const revBefore2 = readHot()?.rev ?? -1;
+  let after2 = null;
+  for (let t = 0; t < 300; t += 1) {
+    after2 = readHot();
+    if (after2 !== null && after2.rev > revBefore2 && 'sessionCwd' in after2) break;
+    await sleep(10);
+  }
+  CASES.push({
+    name: 'E2 locate 一个不存在的会话 ⇒ 显式答 null（不是沉默）',
+    ok: after2 !== null && after2.sessionCwd === null,
+    detail: `应答 sessionCwd=${JSON.stringify(after2?.sessionCwd ?? '键缺失')}（期望 null）`,
   });
 }
 

@@ -120,6 +120,9 @@ export type HotnessOp = {
 } | {
     readonly op: 'restore';
     readonly text: string;
+} | {
+    readonly op: 'locate';
+    readonly sessionId: string;
 };
 /**
  * `suggest-ghost/hot-index` 事件的载荷——跨会话历史热度快照。

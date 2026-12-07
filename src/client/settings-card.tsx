@@ -124,6 +124,13 @@ export const GHOST_FIELDS: ReadonlyArray<{
    */
   readonly tooLong?: 'excludeCwd';
   /**
+   * 多行框的行数（仅 `kind:'textarea'` 用）。缺省 5 —— 提示词要写好几段。
+   *
+   * 目录列表通常只有一两行路径，用 5 行会让设置页凭空出现一大块空白；
+   * 真宿主实测（2026-12-07 用户截图）「一个 5 行高、只有一行占位的空框，看着像提示词输入框」。
+   */
+  readonly rows?: number;
+  /**
    * 设置卡片分区。
    *
    * ⚠️ 这里曾经写着 `'display'` 而**没有任何字段用它**（三个视觉开关实际写的是
@@ -455,6 +462,9 @@ export const GHOST_FIELDS: ReadonlyArray<{
     // 自己的话术：超限时说的必须是「目录」不是「提示词」。真宿主实测见过那句错话术
     // （见 `maxChars` 的类型注释）。
     tooLong: 'excludeCwd',
+    // 2 行：这列表通常就一两条路径。5 行（提示词的缺省）会画出一大块空白，
+    // 让人以为这里是写说明的地方。
+    rows: 2,
     section: 'llm',
     writable: true,
   },
@@ -746,6 +756,10 @@ const zhStrings = {
   /** 目录排除表超限（**不许复用 promptTooLong**：那句说的是「提示词」，见 maxChars 的注释）。 */
   excludeCwdTooLong: (max: number, current: number): string =>
     `目录列表最长 ${max} 字，当前 ${current} 字，请删掉几行后再保存`,
+  /** 目录列表的「加入当前项目」按钮（#227 续）。 */
+  dirAddCurrent: '加入当前项目',
+  /** 已经在这个列表里了（按钮置灰时的说明）。 */
+  dirAlreadyAdded: '已在这个列表里',
   /** 快捷键控件 */
   keyCapturing: '按下组合键…（Esc 取消）',
   keyEmpty: '点击设置快捷键',
@@ -829,6 +843,8 @@ const enStrings: { [K in keyof typeof zhStrings]: (typeof zhStrings)[K] } = {
     `Prompts are limited to ${max} characters; this one has ${current}. Shorten it before saving`,
   excludeCwdTooLong: (max: number, current: number): string =>
     `The folder list is limited to ${max} characters; this one has ${current}. Remove a few lines before saving`,
+  dirAddCurrent: 'Add this project',
+  dirAlreadyAdded: 'Already in the list',
   keyCapturing: 'Press a key combo… (Esc to cancel)',
   keyEmpty: 'Click to set a shortcut',
   keyReset: 'Reset',
@@ -924,6 +940,14 @@ export interface SuggestGhostCardProps {
   modelCatalogDiag?: () => string | null;
   /** 官方目录加载/刷新后的通知（订阅后卡片据此重渲染）。 */
   modelCatalogSubscribe?: (listener: () => void) => () => void;
+  /**
+   * 当前会话的工作目录（#227 续）。返回 null = 这个会话没有 cwd。
+   *
+   * 由 `client/index.ts` 从 `_push.sessionCwd` 闭包读出（宿主侧 `session.header.cwd`）。
+   * 卡片**只**用它给「加入当前项目」按钮定位，不参与任何生成判定——
+   * 判定读的是宿主侧那份权威值（`audience-scope.ts`）。
+   */
+  currentSessionCwd?: () => string | null;
 }
 
 /** 会话状态快照的值类型。 */
@@ -1405,7 +1429,7 @@ function HotnessSection({ scope, pushRaw, hotRaw, writable, busy, lang, t, uiLoc
 /** 设置卡片：读取/编辑/保存 suggest-ghost 命名空间。
  * 裸表单 + section 分组布局（llm / history 两个 section + 可折叠的热度管理），
  * 文案跟随宿主界面语言（locale 缺失回退中文），语言切换实时重渲染。 */
-export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCatalogDiag, modelCatalogSubscribe }: SuggestGhostCardProps): ReactElement | null {
+export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCatalogDiag, modelCatalogSubscribe, currentSessionCwd }: SuggestGhostCardProps): ReactElement | null {
   // 样式注入（幂等；卸载时随组件清理）。
   useEffect(() => injectStyles(), []);
   const lang = useGhostT(locale);
@@ -1944,6 +1968,55 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
           <option key={opt.value} value={opt.value}>{opt.label[lang]}</option>
         ))}
       </select>
+    ) : f.key === 'llmExcludeCwd' && currentSessionCwd !== undefined ? (
+      // ⚠️ 这一支必须排在 `f.kind === 'textarea'` **之前**：目录字段的 kind 也是
+      // 'textarea'，排在后面就永远轮不到这里（实测形态：按钮与 2 行高都不出现，
+      // 而 `rows:2` 生效 ⇒ 看着像"样式没生效"，实际是分支根本没走）。
+
+      // 目录列表专用：多行框 + 一行「加入当前项目」。
+      // 为什么必须有这颗按钮（#227 续，用户反馈「这个输入框不太适合」）：这一项要求
+      // 用户**手敲绝对路径**，而路径几十字符长、错一个字符规则就静默不生效，
+      // 界面上看不出任何区别。按钮把「打开终端敲 pwd 再复制粘贴」压成一次点击。
+      //
+      // 当前会话没有 cwd（`currentSessionCwd()` 回 null）时**不画按钮**——
+      // 画一个点了没反应的按钮比没有按钮更糟（本仓反复踩过的形态）。
+      <div className="sgc-dirField">
+        <textarea
+          className={invalid ? `${inputClass} sgc-textarea sgc-inputInvalid` : `${inputClass} sgc-textarea`}
+          id={fieldId}
+          rows={f.rows ?? 5}
+          spellCheck={false}
+          placeholder={(f.placeholder ?? t.promptPlaceholder)[lang]}
+          aria-invalid={invalid || undefined}
+          value={fieldValue(f.key)}
+          disabled={!editable || busy}
+          onChange={e => setField(f.key, e.target.value)}
+        />
+        {(() => {
+          const cwd = currentSessionCwd?.() ?? null;
+          if (cwd === null) return null;
+          const lines = fieldValue(f.key).split(/\r?\n/).map(l => l.trim()).filter(l => l !== '');
+          const already = lines.includes(cwd) || lines.some(l => cwd === l || cwd.startsWith(`${l}/`));
+          return (
+            <div className="sgc-dirActions">
+              <button
+                type="button"
+                className="sgc-dirAdd"
+                disabled={!editable || busy || already}
+                title={cwd}
+                onClick={() => {
+                  // 追加到末尾（保留用户在框里已写的顺序）；逐字段去重，重复点不会长出两行。
+                  const next = already ? lines.join('\n') : [...lines, cwd].join('\n');
+                  setField(f.key, next);
+                }}
+              >
+                {already ? t.dirAlreadyAdded : t.dirAddCurrent}
+              </button>
+              <span className="sgc-dirHint">{cwd}</span>
+            </div>
+          );
+        })()}
+      </div>
     ) : f.kind === 'textarea' ? (
       // 提示词这类多行文本：单行 `<input>` 装不下，也看不出自己写了多少行。
       // `rows` 固定 5 行 + `resize:vertical`（见 styles.ts 的 `.sgc-textarea`），
@@ -1951,7 +2024,8 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
       <textarea
         className={invalid ? `${inputClass} sgc-textarea sgc-inputInvalid` : `${inputClass} sgc-textarea`}
         id={fieldId}
-        rows={5}
+        // 逐字段行数（缺省 5 = 提示词）。目录列表是 2 行，理由见字段的 `rows` 注释。
+        rows={f.rows ?? 5}
         spellCheck={false}
         // 逐字段占位（见 `placeholder` 的类型注释）；两条提示词字段没有各自的值 ⇒
         // 回落到既有那句，渲染结果与改动前逐字相同。

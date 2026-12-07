@@ -109,7 +109,8 @@ export type HotnessOp =
   | { readonly op: 'complete'; readonly sessionId: string; readonly draft: string }
   | { readonly op: 'regen'; readonly sessionId: string; readonly basisRev: number; readonly shownHash: number }
   | { readonly op: 'forget'; readonly text: string }
-  | { readonly op: 'restore'; readonly text: string };
+  | { readonly op: 'restore'; readonly text: string }
+  | { readonly op: 'locate'; readonly sessionId: string };
 
 /**
  * `suggest-ghost/hot-index` 事件的载荷——跨会话历史热度快照。

@@ -256,6 +256,67 @@ run(`④d 两条提示词字段的上限与话术逐字未变（本次改动不�
   assert.ok(!/tooLong:/ .test(region), '提示词字段不该有自定义 tooLong（文案要保持不变）');
 });
 
+run('④e 目录框是 2 行、且不再被提示词的 min-height 撑回 5 行高（用户反馈的形态）', () => {
+  const card = read('src/client/settings-card.tsx');
+  const region = card.slice(card.indexOf(`key: '${FIELD}'`), card.indexOf(`key: '${FIELD}'`) + 2000);
+  assert.match(region, /rows:\s*2/, '目录框必须声明 rows:2（5 行是提示词的缺省，会画出一大块空白）');
+  // 光有 rows 不够：`.sgc-textarea` 的 min-height:120px 会把它撑回去。
+  const styles = read('src/client/styles.ts');
+  assert.ok(styles.includes('.sgc-dirField .sgc-textarea{min-height:0}'),
+    '样式没覆盖 min-height:120px ⇒ rows:2 会被抬回 5 行高（真宿主实测过这个组合）');
+});
+
+run('④f 「加入当前项目」按钮在两条链上都接得到 cwd（宿主 → 载荷 → 卡片）', () => {
+  const host = read('src/index.ts');
+  // ① 宿主把 header.cwd 放进载荷。取 `session.header.cwd` 是唯一合法来源
+  //    （docs/scaffold-input-face.md §1 的七代次同轴台账）。
+  assert.match(host, /sessionCwd:\s*sessionId === null/, '宿主没把会话目录放进载荷');
+  assert.match(host, /\.header\.cwd/, 'cwd 必须取自 session.header.cwd');
+  // ② 载荷出口要带上它，否则上面那一行白写（`buildPushPayload` 是唯一出口）。
+  assert.ok(/p\.sessionCwd !== undefined/.test(host),
+    '载荷出口没带 sessionCwd ⇒ 卡片永远拿不到');
+  // ③ 指纹不许包含它：它是配置面辅助信息，进指纹会把建议格判脏。
+  // 只切 `pushSigOf` 这一个函数体：上一版切到 `fingerprintOfPush`，把中间的
+  // `buildPushPayload` 一并包了进来 ⇒ 那里**应该**有 sessionCwd，断言反而必红。
+  // 按「函数声明 → 它自己的 `};`」取，别用下一个不相干的名字当右边界。
+  const sigStart = host.indexOf('const pushSigOf =');
+  const sigEnd = host.indexOf('\n  };', sigStart);
+  assert.ok(sigStart >= 0 && sigEnd > sigStart, 'pushSigOf 的边界定位失败');
+  const sig = host.slice(sigStart, sigEnd);
+  assert.ok(!sig.includes('sessionCwd'), 'sessionCwd 进了指纹 ⇒ 任何目录变化都会重写建议格');
+  // ④ 客户端解析成三态（缺省保留 / null 隐按钮 / 字符串记下）。
+  const client = read('src/client/index.ts');
+  // 从**热格**解析（`_push` 里没有这个键）：`locate` 时建议格内容没变，放进建议格
+  // 会因指纹不变而写不出去（e2e 的 E/E2 两条就是这么钉的）。
+  assert.match(client, /sessionCwd: hotSource === null/, '客户端没从热格解析 sessionCwd 的三态');
+  // ⑤ 两个入口（详情页 / 设置对话框）都要传，否则一个入口有按钮、另一个没有。
+  const cwds = [...client.matchAll(/currentSessionCwd: \(\) =>/g)];
+  assert.equal(cwds.length, 2, `两个卡片入口都要传 currentSessionCwd，实得 ${cwds.length} 处`);
+});
+
+run('④h 目录字段自己那一支排在 `kind === textarea` **之前**（否则永远轮不到）', () => {
+  const card = read('src/client/settings-card.tsx');
+  // 目录字段的 kind 也是 'textarea'，所以它那一支**必须**先判。实测形态：
+  // 排在后面时按钮与 2 行高都不出现，而 `rows:2` 照样生效 ⇒ 看着像样式没生效，
+  // 实际是分支根本没走（盒子实例上真踩过一次）。
+  const dirAt = card.indexOf(`f.key === '${FIELD}' && currentSessionCwd !== undefined`);
+  const taAt = card.indexOf("f.kind === 'textarea' ? (");
+  assert.ok(dirAt >= 0, '目录专用分支不存在（按钮那一整支丢了）');
+  assert.ok(taAt >= 0, '找不到普通 textarea 分支');
+  assert.ok(dirAt < taAt,
+    `目录分支必须排在普通 textarea 分支之前（现在 ${dirAt} > ${taAt}）`);
+});
+
+run('④g 没有 cwd 时不画按钮（画一个点了没反应的比没有更糟）', () => {
+  const card = read('src/client/settings-card.tsx');
+  // 判据是「按钮所在那一支要求 currentSessionCwd 存在」，且按钮自身在 cwd===null 时
+  // 直接 return null。两条一起才成立：少了前者，卡片会在没有 cwd 的宿主上渲染空壳。
+  assert.match(card, /f\.key === 'llmExcludeCwd' \&\& currentSessionCwd !== undefined/,
+    '目录分支没要求 currentSessionCwd 存在 ⇒ 老宿主上会渲染一个没有按钮的空壳');
+  assert.ok(card.includes('if (cwd === null) return null'),
+    'cwd 为 null 时没有早退 ⇒ 会画出点了没反应的按钮');
+});
+
 run(`⑤ 两份 README 都写了 ${FIELD}`, () => {
   for (const file of ['README.md', 'README.en.md']) {
     assert.ok(read(file).includes(FIELD), `${file} 没有提 ${FIELD}：用户文档漏一项就是「我不知道有这个」`);

@@ -1960,6 +1960,23 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     readonly completion?: { readonly draft: string; readonly text: string; readonly final?: boolean } | null;
     /** completion 所属会话（归属守卫：切会话时清掉上一个会话的续写）。 */
     readonly completionSessionId?: string | null;
+    /**
+     * 当前会话的工作目录（Gitea #227 续）。
+     *
+     * ## 为什么这一格是给设置页用的，而不是给幽灵用的
+     * 设置卡片的「把当前项目加入列表」需要一个目录，而 `session.header.cwd` **只在
+     * 宿主侧有**（客户端链路里根本没有它：`docs/scaffold-input-face.md` §1 的可达链
+     * 只到宿主）。宿主每次组装状态时顺手把它带下来，卡片就能在「点一下」时拿到
+     * 一个**真在的**路径，而不是让用户手敲。
+     *
+     * ## 语义
+     * - 缺省 = 「这一格没说话」⇒ 卡片保留现值（与 `ignored` / `completion` 同一套）；
+     * - 显式 `null` = 该会话没有 cwd（`header.cwd` 是可选的）⇒ 卡片据此**隐藏按钮**
+     *   而不是画一个点了没反应的按钮。
+     *
+     * 不进指纹：它是配置面的辅助信息，变了也不代表建议格变了。
+     */
+    readonly sessionCwd?: string | null;
     /** 本次生成失败的摘要（可诊断；成功/无错误时缺省）。 */
     readonly error?: string;
     /**
@@ -2037,6 +2054,18 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     readonly historySessionId?: string | null;
     /** 忽略表快照（见 `ClientPush.ignored`）；进指纹的理由同 `hot` —— 它变了一次就真是一次变更。 */
     readonly ignored?: readonly { readonly norm: string; readonly text: string }[] | null;
+    /**
+     * 当前会话目录（见 `ClientPush.sessionCwd`）。**进热度格的指纹**。
+     *
+     * ## 为什么不能像别的那样「不进指纹」
+     * 我第一版把它放在建议格里且刻意排除出指纹（理由是「配置面辅助信息，不是内容变更」），
+     * 结果是 `locate` 应答**一次都写不出去**：其它字段全没变 ⇒ 两格都判「不脏」⇒
+     * 客户端永远等不到 cwd ⇒ 「加入当前项目」按钮永远不出现。e2e 实测红的正是这一条
+     * （`应答 sessionCwd="键缺失"`）。
+     * 放进**热度格**而不是建议格：它是会话侧状态，且热度格本来就是「高频、可被下一帧覆盖」
+     * 的那一格（见 settings.ts 的两格划分），改动它不该连带重写建议格。
+     */
+    readonly sessionCwd?: string | null;
   };
 
   const pushSigOf = (o: PushSig): string => {
@@ -2074,7 +2103,11 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     const ignoredKey = o.ignored === undefined || o.ignored === null || o.ignored.length === 0
       ? '∅'
       : o.ignored.map(i => i.norm).sort().join('|');
-    return `<HOT>${hotKey}<T>${o.total}<HIST>${historyKey}<IGN>${ignoredKey}`;
+    // cwd **必须**进指纹（理由见 `HotSig.sessionCwd`：不进就永远写不出去，`locate` 白问）。
+    // 用 `∄` 区分「这一格没说话」（保留客户端现值）与「显式 null」（该会话没有 cwd）——
+    // 两者合成一个会让卡片分不清「该隐按钮」和「别动按钮」。
+    const cwdKey = o.sessionCwd === undefined ? '∄' : (o.sessionCwd === null ? '∅' : o.sessionCwd);
+    return `<HOT>${hotKey}<T>${o.total}<HIST>${historyKey}<IGN>${ignoredKey}<CWD>${cwdKey}`;
   };
 
   /** 建议格的载荷（建议 / 续写 / 错误；热度与环在 `_hot` 那一格）。 */
@@ -2114,6 +2147,9 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     ...(p.completionPending === true ? { completionPending: true } : {}),
     caretGlow: p.caretGlow === true,
     boxGlow: p.boxGlow === true,
+    // #227 续：当前会话目录。省略 = 「这一格没说话」；显式 null = 该会话没有 cwd。
+    // 两种形态卡片都要能分清（前者保留现值、后者隐掉按钮），所以不能一律塞 null。
+    ...(p.sessionCwd !== undefined ? { sessionCwd: p.sessionCwd } : {}),
   });
 
   /** 热度格的载荷（热度快照 / 总数 / 历史环）。 */
@@ -2127,6 +2163,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     // `ignored` 恒写（配置值语义，与 `history` 的省略语义不同）：省略会让客户端保留旧值，
     // 而「用户点了恢复、列表变空」必须能让客户端读到空表。空表写 `null` 省字节，
     // 客户端把 `null` 与 `[]` 读成同一个「没有忽略条目」。
+    ...(p.sessionCwd !== undefined ? { sessionCwd: p.sessionCwd } : {}),
     ignored: p.ignored !== undefined && p.ignored !== null && p.ignored.length > 0 ? [...p.ignored] : null,
   });
 
@@ -3237,6 +3274,12 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       ...(sessionId !== null && auxFailure.has(sessionId) ? { error: auxFailure.get(sessionId)! } : {}),
       // 忽略表（本单）。与 `hot` 同格：客户端算幽灵时必须读得到它。
       ignored: forget.snapshot(),
+      // #227 续：当前会话的目录，给设置页那个「加入当前项目」按钮用。
+      // 每次都现取（`ctx.sessions.get` 已有，不新增服务面）；会话不在店或没 cwd 时
+      // 显式写 null —— 卡片据此隐掉按钮，而不是画一个点了没反应的。
+      sessionCwd: sessionId === null
+        ? null
+        : (ctx.sessions.get(sessionId as SessionId)?.header.cwd ?? null),
       ...(sessionId !== null && completionCache.has(sessionId)
         ? { completion: completionCache.get(sessionId)!, completionSessionId: sessionId }
         : lastCompletion !== null
@@ -3329,6 +3372,17 @@ export function apply(ctx: Context, config: GenerateConfig): void {
         // 静默丢弃会让 client 永远等不到这一轮对账。
         // **pull 让路**（task-16 判据 2）：切会话时「先旧后新」比滞后更难看，
         // 所以应答必须带**当前**热度，窗口未到期也立刻写。
+        pushToClient(statePushOf(op.sessionId), { hotNow: true });
+      } else if (op.op === 'locate') {
+        // #227 续：设置页要「加入当前项目」时问这个会话的目录。
+        // 为什么需要专门一条 op：`sessionCwd` 只在**有会话活动**时才随 `_push` 播报，
+        // 而用户常常是「在别处、打开插件详情页」才配置这一项 —— 那时一次 pull 都没发生过，
+        // 卡片拿不到 cwd，按钮就画不出来（真宿主实测：`hasAddBtn: false`）。
+        //
+        // 应答复用 `pushToClient`：不新增通道、不新增载荷格，只是把已有的 `statePushOf`
+        // 再发一次 —— 它会带上 `sessionCwd`。会话不存在时它照样应答（`sessionCwd: null`），
+        // 卡片据此隐按钮，而不是永远等一个不会来的值。
+        traceOps(`ops consumed: locate session=${op.sessionId} (应答走 pushToClient)`);
         pushToClient(statePushOf(op.sessionId), { hotNow: true });
       } else if (op.op === 'regen') {
         // #127 换一条。**不带正文**：`_ops` 会落进 profile 文档，而「消费后清空」在事件
