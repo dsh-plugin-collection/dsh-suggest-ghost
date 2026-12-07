@@ -76,6 +76,7 @@ import { parseHotnessOps, setupHotnessPersistence } from './hotness-store.js';
 import type { ParsedOpsResult } from './hotness-store.js';
 import { applySuggestGhostProjection, initSuggestGhostProjection, suggestGhostSchema } from './projection.js';
 import { PROMPT_MAX_CHARS, promptSource } from './prompt-override.js';
+import { canRegisterSettingsNamespace, namespaceRowsOf, projectionRegisterMode } from './kernel-compat.js';
 import { EMPTY_PUSH, mergeLiveConfig, SUGGEST_GHOST_NAMESPACE } from './settings.js';
 import { prefixSafeClean } from './sanitize.js';
 import { GhostStreamHub } from './stream.js';
@@ -585,15 +586,11 @@ export function settingsNamespaceRegistered(svc: unknown): boolean {
   if (typeof describe !== 'function') return false;
   try {
     const out = describe.call(svc);
-    // 兼容三种形状：数组 / { namespaces: [...] } / Map
-    const list = Array.isArray(out)
-      ? out
-      : Array.isArray((out as { namespaces?: unknown })?.namespaces)
-        ? ((out as { namespaces: unknown[] }).namespaces)
-        : out instanceof Map
-          ? [...out.keys()]
-          : [];
-    for (const row of list) {
+    // 「数组 / { namespaces: [...] } / Map」三种形状的归一收在 kernel-compat.ts 的
+    // `namespaceRowsOf`：那里逐代次记了哪一代是什么形状、怎么证的（Gitea #231 的 F 项）。
+    // 行内取键判据**留在这里**（`ns ?? name`）：它容的是 0.1.x 老行形状，与 live-settings
+    // 只认 `row.ns` 的口径不同，两处差异由 scripts/kernel-compat-shape-smoke.mjs 双向钉住。
+    for (const row of namespaceRowsOf(out)) {
       const ns = typeof row === 'string'
         ? row
         : (row as { ns?: unknown; name?: unknown } | null)?.ns ?? (row as { name?: unknown } | null)?.name;
@@ -1047,12 +1044,8 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     const svc = settingsSvc as { describe?: () => unknown } | null;
     if (svc !== null && typeof svc.describe === 'function') {
       try {
-        const listed = svc.describe();
-        const rows = Array.isArray(listed)
-          ? listed
-          : Array.isArray((listed as { namespaces?: unknown[] })?.namespaces)
-            ? (listed as { namespaces: unknown[] }).namespaces
-            : [];
+        // 归一口径见 kernel-compat.ts 的 `namespaceRowsOf`（与本函数上方判定处同一份）。
+        const rows = namespaceRowsOf(svc.describe());
         for (const row of rows as Array<{ ns?: string; revision?: number; value?: Record<string, unknown> }>) {
           if (row?.ns !== SUGGEST_GHOST_NAMESPACE) continue;
           const v = row.value?.[name];
@@ -1122,7 +1115,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       // 判据是**能力探测**（有没有 `register` 函数）而不是版本号：老的 SettingsRegistry
       // 有 `register`，0.1.7+ 的 SettingsForms 没有。已在别处注册过就跳过（重复注册
       // 会抛 `already registered`）。
-      if (typeof svc.register === 'function') {
+      if (canRegisterSettingsNamespace(svc)) {
         if (!settingsNamespaceRegistered(svc)) {
           try {
             svc.register.call(svc, SUGGEST_GHOST_NAMESPACE, TransportSchema, { applies: 'live' });
@@ -4119,7 +4112,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       };
     }).sessionProjections;
     if (registry === undefined) return;
-    await registry.register({
+    const pending = registry.register({
       key: PROJECTION_KEY,
       init: initSuggestGhostProjection,
       apply: applySuggestGhostProjection,
@@ -4133,6 +4126,15 @@ export function apply(ctx: Context, config: GenerateConfig): void {
         // 会话列表 payload 的体积，而不是照搬「视图很小」的猜测。
       },
     });
+    // 对**原始返回值**做形状分类，只为留痕（老代次同步 disposer / alpha.2 起可调用
+    // thenable）。纯读一个 `.then` 属性、不调用、**不参与下面的控制流**：两种形状都能
+    // `await`，一条 await 两代都成立（理由见 kernel-compat.ts 的 `projectionRegisterMode`）。
+    // 分类发生在 await 之前是有意的：await 之后新代次拿到的是 handle（不再是函数），
+    // 那时再分类只会恒为 unknown。
+    void projectionRegisterMode(pending);
+    // ⚠️ 不要 `return` 这里的解析值、也不要把老代次的 disposer 当效应交回 cordis ——
+    // 两种误用各有一条运行时反证（scripts/projection-register-contract-smoke.mjs 断言 3/4）。
+    await pending;
   });
 
   // ── 模型目录路由（#116：设置卡两个下拉框的数据源）───────────────────────────
