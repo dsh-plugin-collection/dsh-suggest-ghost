@@ -69,7 +69,7 @@ import { DEFAULT_COMPLETION_CONTEXT_CHARS } from './generate.js';
 import type { Config as GenerateConfig, FlatConfig, ResolvedPluginConfig } from './generate.js';
 import { generateSuggestion, generateCompletion, sessionEvents } from './generate.js';
 import { sanitizeCompletion } from './inline.js';
-import { createLiveSettings } from './live-settings.js';
+import { createLiveSettings, pickNamespaceRow } from './live-settings.js';
 import { HOT_TABLE_MAX_ENTRIES, HOT_TABLE_MAX_ENTRIES_LIMIT, HOT_TABLE_MIN_ENTRIES } from './hotness.js';
 import { completionFailureSummary, isCompletionFailureVisible } from './completion-gate.js';
 import { parseHotnessOps, setupHotnessPersistence } from './hotness-store.js';
@@ -1042,24 +1042,50 @@ export function apply(ctx: Context, config: GenerateConfig): void {
    * settings 服务尚未注入（启动早期）时回退到 volatile 引用读取。
    *
    * `_push` 与 `_ops` 走**同一个** describe 行，所以回读残留建议不必多读一次盘。
+   *
+   * **一次刷新代只 describe 一次**（Gitea #231 B）：走到这里时不再自己调
+   * `describe()`，而是取 `liveSettings.describeOnce()`——它与 `effective()` 共用
+   * 同一代的结果。启动期 `readPush` / `readResidual` / `readHot` / `readOps` 连着
+   * 四次读，改前是四次全档遍历（本机 profile 约 26k–34k 字符、58 个命名空间），
+   * 改后是一次；`document-updated` 那一拍同理。
+   *
+   * **新鲜性靠刷新代而不是这个缓存**：`liveSettings.invalidate()`（document-updated
+   * 事件里、以及我们自己 `settings.update` 成功之后）开新一代，下一次读先现 describe
+   * 再取行。所以刚写进 `_ops` 的新载荷不会被上一代吃掉——`describeOnce()` 返回
+   * `undefined` 时下面还会**自己兜底 describe 一次**，这条路径宁可多花一次遍历，
+   * 也不返回一份可能陈旧的行（历史 #1 故障形态：陈旧 `_ops` ⇒ complete 永远到不了宿主）。
    */
   const readChannel = (name: '_ops' | '_push' | '_hot' | '_residual'): string => {
+    const raw = liveSettings.describeOnce();
+    const row = raw === undefined ? undefined : pickNamespaceRow(raw, SUGGEST_GHOST_NAMESPACE);
+    if (row !== undefined) {
+      // 本代有权威行：它就是这个键的权威值。**即便这一格缺失/不是字符串也不许再
+      // describe 一次**——「行在但格没有」是权威结论（该载体当前为空），不是
+      // 「需要再确认」。误当成后者会让启动期四次回读白吃四次全档遍历，正是本项要
+      // 消灭的成本。
+      const v = (row.value as Record<string, unknown> | undefined)?.[name];
+      if (typeof v === 'string') return v;
+      return volatileChannel(name);
+    }
+    // 兜底：本代没有权威结果（服务未注入 / describe 抛异常 / 本 ns 行缺失 / 这一拍
+    // 里被自己的事件推翻）。`describeOnce()` 已经尽力合并，走到这里说明合并不可用，
+    // 此时正确性优先于次数——现读一次，宁可多花一次遍历，也不返回可能陈旧的行
+    // （历史 #1 故障形态：陈旧 `_ops` ⇒ complete 永远到不了宿主）。
     const svc = settingsSvc as { describe?: () => unknown } | null;
     if (svc !== null && typeof svc.describe === 'function') {
       try {
-        const listed = svc.describe();
-        const rows = Array.isArray(listed)
-          ? listed
-          : Array.isArray((listed as { namespaces?: unknown[] })?.namespaces)
-            ? (listed as { namespaces: unknown[] }).namespaces
-            : [];
-        for (const row of rows as Array<{ ns?: string; revision?: number; value?: Record<string, unknown> }>) {
-          if (row?.ns !== SUGGEST_GHOST_NAMESPACE) continue;
-          const v = row.value?.[name];
-          if (typeof v === 'string') return v;
-        }
+        const fresh = pickNamespaceRow(svc.describe(), SUGGEST_GHOST_NAMESPACE);
+        const v = (fresh?.value as Record<string, unknown> | undefined)?.[name];
+        if (typeof v === 'string') return v;
       } catch { /* describe 异常回退引用读取 */ }
     }
+    return volatileChannel(name);
+  };
+  /**
+   * apply 参数里捕获的 volatile 引用（已失效时冻结）——**只在**权威源不可用或明确
+   * 判空时用。`_push` 这类不可重建的载荷靠它兜住「服务还没注入」的启动早期窗口。
+   */
+  const volatileChannel = (name: '_ops' | '_push' | '_hot' | '_residual'): string => {
     const ref = (resolved as { _ops?: unknown; _push?: unknown; _hot?: unknown; _residual?: unknown })[name];
     const payload = typeof ref === 'object' && ref !== null && typeof (ref as { get?: unknown }).get === 'function'
       ? (ref as { get: () => unknown }).get()
@@ -2660,7 +2686,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       if (clearResidualNeeded) {
         const clearOnly: Record<string, string> = { _residual: EMPTY_PUSH };
         pushInFlight = settingsSvc.update(SUGGEST_GHOST_NAMESPACE, clearOnly)
-          .then(() => { noteResidualLanded(EMPTY_PUSH); }, () => { /* 留着标记，下一次写补上 */ });
+          .then(() => { noteResidualLanded(EMPTY_PUSH); liveSettings.noteWrite(); }, () => { /* 留着标记，下一次写补上 */ });
         pushInFlight.catch(() => undefined);
       }
       return;
@@ -2688,6 +2714,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
           // 成功也要留痕：#15/#18 的验收判据是「这份载荷到底落盘了没有」。历史数据里
           // 这条通道只留下 372 次 nested-transaction 拒绝、**一次成功都没记过**，
           // 于是「从没写」和「写了就失败」在日志里长得一模一样。
+          liveSettings.noteWrite();
           if (payload !== null) lastLandedPushPayload = payload;
           noteResidualLanded(writtenResidual);
           if (hotPayload !== null) {
@@ -2992,6 +3019,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       const write = svc.update(SUGGEST_GHOST_NAMESPACE, drainedPatch);
       const tracked = write.then(
         () => {
+          liveSettings.noteWrite();
           lastLandedPushPayload = item.payload;
           noteResidualLanded(drainedResidual);
           // 验收就看这条：`deferred ` 前缀把它和正常即时写路径（`push landed rev=…`）
@@ -3040,6 +3068,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
         // 失败/refused 行不受影响（那些才是要看的）。
         // **成功**清空，一次正常收口 ⇒ 心跳级。注释原文就写着「成功清空是常态」；
         // 走 warn 会把它当故障刷给用户。
+        liveSettings.noteWrite();
         traceFault('ops-clear-landed',
           `deferred _ops cleared after consume after=${Date.now() - queuedAt}ms attempts=${item.attempts + 1}`, 20, 'debug');
       },
@@ -3113,6 +3142,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     pendingHotFingerprint = null;
     const tracked = svc.update(SUGGEST_GHOST_NAMESPACE, { _hot: payload }).then(
       () => {
+        liveSettings.noteWrite();
         lastLandedHotPayload = payload;
         hotDrainAttempts = 0;
         const coalesced = hotCoalescedNowPump;
@@ -3487,6 +3517,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     const clearWrite = svc.update(SUGGEST_GHOST_NAMESPACE, { _ops: EMPTY_PUSH });
     const clearTracked = clearWrite.then(
       () => {
+        liveSettings.noteWrite();
         // 同 deferred 那条：即时清空成功也是常态，节流（首次必打 + 每 20 次）。
         traceFault('ops-clear-landed', '_ops cleared after consume', 20);
       },
