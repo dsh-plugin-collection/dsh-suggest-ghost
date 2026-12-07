@@ -48,6 +48,7 @@ import { spawn } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import './lib/smoke-guard.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const host = readFileSync(join(REPO, 'src/index.ts'), 'utf8');

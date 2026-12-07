@@ -293,6 +293,12 @@ if (asyncFaults.length > 0) {
   console.error(`  逃逸明细：\n    ${asyncFaults.join('\n    ')}`);
   process.exitCode = 1;
 }
+// 落款式收尾（Gitea #231 A）：本文件里 `apply()` 会建 ≥5000ms 的定时器，冒烟守卫
+// （`scripts/lib/smoke-guard.mjs`）据此要求「动过长定时器的进程必须自证收尾」——
+// 上面那行是读数，这一行是结论。没有这一行，守卫会在退出时判红（这正是它该做的：
+// 判据没打印结论就退，人无从知道跑没跑完）。
+console.log(`${asyncFaults.length === 0 ? '✅' : '❌'} unload-settle-smoke: `
+  + `${cases} 组判据跑完，异步逃逸 ${asyncFaults.length} 条`);
 // 显式退出：`apply()` 会建一个 500ms 的补写泵（`setInterval`），fiber dispose 之后
 // 旧代次的泵也可能还挂在事件循环上 ⇒ 不 exit 就会「跑完不返回」，CI 里表现为超时。
 process.exit(process.exitCode ?? 0);

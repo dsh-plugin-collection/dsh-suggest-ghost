@@ -28,6 +28,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveGhostLang } from '../src/client/ghost-lang.ts';
+import './lib/smoke-guard.mjs';
 
 let failed = 0;
 const check = (name, fn) => {

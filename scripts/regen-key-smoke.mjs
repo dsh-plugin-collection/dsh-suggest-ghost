@@ -86,6 +86,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
+import './lib/smoke-guard.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const CHROME = process.env.CHROME_BIN
