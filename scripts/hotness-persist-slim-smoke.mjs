@@ -27,9 +27,9 @@
  *
  * ## 自证（变异实测，记录在本单的交付说明里）
  * 本文件至少在三个改动下会变红，逐个说明在哪一节：
- *  - 去掉写侧裁剪 ⇒ 第 1 节的「count=1 不进介质」红（也会让第 3 节 8+8 的写次数从 8 变 16）；
- *  - 去掉 delete 守卫（介质里没有也发 delete）⇒ 第 3 节「删掉从未落过盘的 count=1」红（0 → 8 笔）；
- *  - 把写守卫写成「介质里有这条就不写」（丢掉 count/pinned 比对）⇒ 第 3 节「count 增长必须落盘」红。
+ *  - 去掉写侧裁剪 ⇒ 第 1 节的「count=1 不进介质」红（第 3 节的 put 也会从 0 变 8）；
+ *  - 去掉 delete 守卫（介质里没有也发 delete）⇒ 第 4 节「删掉从未落过盘的 count=1」红（0 → 8 笔）；
+ *  - 把写守卫写成「介质里有这条就不写」（丢掉 count/pinned 比对）⇒ 第 5 节「count 增长必须落盘」红。
  *  ⚠️ 第 4 节的「top-50 逐条相同」在**去掉裁剪**下**不会**红 —— 那不是判据漏了，而是它
  *  要证的那件事（裁剪对 top-50 无损）恰恰成立：count=1 的条目本来就进不了 top-50。
  *
@@ -46,7 +46,7 @@ import * as storageJson from '@deepseek-ai/dsh-storage-json';
 import * as storageDomain from '@deepseek-ai/dsh-storage-domain';
 import { setupHotnessPersistence } from '../lib/hotness-store.js';
 import { __resetPoolForTests } from '../lib/hotness-domain-pool.js';
-import { HOT_TABLE_MIN_ENTRIES } from '../lib/hotness.js';
+import { HOT_TABLE_MIN_ENTRIES, HotnessTable } from '../lib/hotness.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -256,14 +256,20 @@ await scenario('② 旧格式（value 带 text）能读；新格式（不带 tex
   console.log(`      旧格式=${JSON.stringify(oldSnap.map((e) => [e.text, e.count, e.pinned]))} 新格式=${JSON.stringify(newSnap.map((e) => [e.text, e.count, e.pinned]))}`);
 });
 
-// ══ 3. flush 写次数守卫：8 句新话 + 8 条淘汰 ═══════════════════════════════════
-await scenario('③ 一次「8 句新话 + 8 条淘汰」的 flush：实际写次数 = 8 笔 delete（裁掉 8 笔无谓 put）', async () => {
-  // 造法：上限取最小值 50。先把表灌满，且**每条都 count>=2**（两个会话各说一次）⇒
-  // 50 条全部已落盘。然后再说 8 句新话：
-  //  - 8 句新话都是 count=1 ⇒ 裁剪后不该产生任何 put；
-  //  - 每条新话挤掉一名最旧者（lastSeq 最小的），那 8 个受害者**都在介质里** ⇒
-  //    该产生 8 笔 delete。
-  // 改动前：逐条无条件 put/delete ⇒ 16 笔（16 次整档重写）。裁剪+守卫后：8 笔。
+// ══ 3. flush 写次数守卫：一次性新话打在**已占满**的表上 ═════════════════════════
+// ⚠️ 本组在 #152 之后改写过两次，动机要说清楚（否则读的人会以为是「为了变绿改断言」）：
+//  旧写法：50 条 count=2 灌满 → 8 句 count=1 新话应当踢掉 老短语-0..7。
+//    那个前提**就是被分层淘汰否掉的缺陷形态**（一次性短语不许挤走反复使用的条目）。
+//  第一次改写（分层刚落地时）：同一形态下 8 句新话**自己是受害者** —— 表已满、全是
+//    tier=1、且没有饱和回退 ⇒ 每句新话把自己挤掉 ⇒ 0 笔写。那时断言「0 笔」是对的。
+//  第二次改写（饱和回退上线后，就是现在）：饱和回退**必须**让新话占住位置 ⇒ 第 1 句会
+//    踢掉 tier=1 里最旧的那条（真在介质里 ⇒ 1 笔 delete）；第 2..8 句不必再动 tier=1，
+//    它们与前一句同层、按最近性互相顶掉（都从未落盘 ⇒ 0 笔写）。
+//    所以正确预期是「0 笔 put + 1 笔 delete」，而不是旧的「8 笔 delete」或更早的「0 笔」。
+//  ⚠️ 这样一来本组就**不再**能证「一次性浪潮动不了 tier=1」——那件事由
+//    `hotness-evict-tier-smoke.mjs` 的 ⑥ 与 ⑬（非饱和时一条都不许少）来证。
+//    这里只钉本文件的职责：**写次数守卫**在饱和场景下依然准确（不空转、不漏写）。
+await scenario('③ 饱和表上 flush 8 句新话：0 笔 put + 1 笔 delete（裁剪与 delete 守卫都准确）', async () => {
   const dir = newDir(null);
   const { ctx, counters } = await mount(dir);
   const cap = HOT_TABLE_MIN_ENTRIES; // 50
@@ -277,30 +283,67 @@ await scenario('③ 一次「8 句新话 + 8 条淘汰」的 flush：实际写�
   assert.equal(hotness.size, cap, `应恰好灌满 ${cap} 条，实际 ${hotness.size}`);
   await persistence.flush();
   assert.equal(counters.puts.length, cap, `首轮应写 ${cap} 条（每条 count=2），实际 ${counters.puts.length}`);
-  assert.equal(mediumEntries(dir)['老短语-0'].count, 2, '受害者必须真的在介质里（否则下面的 delete 判据就没意义）');
+  assert.equal(mediumEntries(dir)['老短语-0'].count, 2, '被淘汰的必须真的在介质里（否则 delete 守卫会挡掉，判据就空了）');
 
-  // 8 句新话：每条都立即触发一次淘汰。
+  // 8 句一次性新话：表已满且全是 tier=1 ⇒ 第 1 句走饱和回退踢一条 tier=1，
+  // 之后每句与前一句同层、按最近性互相顶掉（见下面的推导）。
+  //
+  // ⚠️ 逻辑淘汰序列**不能**从 `hotness.onChange` 抓：那是 `readonly` 字段，由
+  // `setupHotnessPersistence` 注入（覆盖它等于掐断持久化，本脚本的写次数判据就全瞎了）。
+  // 所以另起一张纯内存同参表（不出现在介质里），专门记逻辑淘汰序。
+  const witness = [];
+  const probe = new HotnessTable((text, entry) => { if (entry === null) witness.push(text); }, undefined, () => cap);
+  for (let i = 0; i < cap; i += 1) {
+    probe.recordUserText(`老短语-${i}`, i * 2 + 1, 'sA');
+    probe.recordUserText(`老短语-${i}`, i * 2 + 2, 'sB');
+  }
+  assert.equal(probe.size, cap, '见证表应同样灌满');
+  for (let i = 0; i < 8; i += 1) probe.recordUserText(`新话-${i}`, 10_000 + i, 'sC');
+  // 被测表照常走真持久化路径
   for (let i = 0; i < 8; i += 1) hotness.recordUserText(`新话-${i}`, 10_000 + i, 'sC');
   counters.puts.length = 0;
   counters.deletes.length = 0;
   await persistence.flush();
 
-  const victims = counters.deletes.slice().sort();
-  assert.deepEqual(victims, Array.from({ length: 8 }, (_, i) => `老短语-${i}`),
-    `淘汰的 8 条 delete 不对：${JSON.stringify(counters.deletes)}`);
+  // 结果形态（分层 + 饱和回退的必然）：表已满 ⇒ 表里最多只容得下**一条** tier=0 条目。
+  //  - 第 1 句新话：表内没有别的 tier=0 可踢 ⇒ 走饱和回退，踢掉 tier=1 最旧的
+  //    `老短语-0`（**唯一**一条真在介质里的淘汰者）；
+  //  - 第 2..8 句：它们的前一句此刻还在表里、且是 tier=0 ⇒ 按「同层最久没出现的先走」
+  //    互相顶掉，于是 `新话-0..6` 各自出局、只留最后一句。
+  //  这正是「一次性短语之间自己按最近性轮换、只有第一次才消耗一次 tier=1」——
+  //  不是漏删，也不是空转。
+  // ⚠️ **逻辑淘汰 ≠ 真正落盘的写**，两层判据都要：
+  //  - 逻辑上淘汰了 8 条（每句新话各触发一次）；但其中 7 条是「上一句新话」，
+  //    它们 count=1、从未落过盘 ⇒ delete 守卫把它们全挡住（0 笔白写）；
+  //  - 所以真正到达介质的只有 1 笔：踢掉 tier=1 里最旧的 老短语-0。
+  // 这正是饱和回退 + 写守卫**同时**正确的最强形态：如果写守卫漏了，这里会变 8 笔
+  // （7 次整档重写白白发生）；如果饱和回退没生效，这里会变 0 笔且 `新话-7` 不在表里。
+  // 逻辑淘汰序列与"真正落盘的写"是两码事：
+  //  - 逻辑上淘汰了 8 条（每句新话各触发一次）；但其中 7 条是「上一句新话」，
+  //    它们 count=1、从未落过盘 ⇒ delete 守卫把它们全挡住（0 笔白写）；
+  //  - 所以真正到达介质的只有 1 笔：踢掉 tier=1 里最旧的 老短语-0。
+  // 这正是饱和回退 + 写守卫**同时**正确的最强形态：如果写守卫漏了，这里会变 8 笔
+  // （7 次整档重写白白发生）；如果饱和回退没生效，这里会变 0 笔且 `新话-7` 不在表里。
+  assert.deepEqual(witness, [
+    '老短语-0', '新话-0', '新话-1', '新话-2', '新话-3', '新话-4', '新话-5', '新话-6',
+  ], `逻辑淘汰序列不对（应为 1 条 tier=1 存量 + 前 7 句新话）：${JSON.stringify(witness)}`);
   assert.equal(counters.puts.length, 0,
     `8 句 count=1 的新话产生了 ${counters.puts.length} 笔 put（${JSON.stringify(counters.puts.map((p) => p.key))}）⇒ 裁剪/守卫没挡住`);
-  assert.equal(counters.writes, 8,
-    `写次数应为 8（只删 8 条淘汰者），实际 ${counters.writes}（put=${counters.puts.length} delete=${counters.deletes.length}）`
-    + ' ⇒ 改动前的无条件 put/delete 会在这里给出 16');
-  // 介质状态核对：8 句新话一条都不在，8 个受害者确实没了，其余 42 条原样。
+  assert.deepEqual(counters.deletes.slice().sort(), ['老短语-0'],
+    `介质里只该删掉 老短语-0（唯一被饱和回退踢掉、且真在介质里的 tier=1 存量），实际 ${JSON.stringify(counters.deletes)}`);
+  assert.equal(counters.writes, 1,
+    `真正落盘的写应为 1（8 次逻辑淘汰里只有 1 条在介质中；其余 7 条被 delete 守卫挡住），`
+    + `实际 ${counters.writes}（put=${counters.puts.length} delete=${counters.deletes.length}）`);
   const entries = mediumEntries(dir);
   for (let i = 0; i < 8; i += 1) {
     assert.equal(entries[`新话-${i}`], undefined, `count=1 的新话被写进介质：新话-${i}`);
-    assert.equal(entries[`老短语-${i}`], undefined, `淘汰者没从介质删掉：老短语-${i}`);
   }
-  assert.equal(Object.keys(entries).length, cap - 8, `介质条数应为 ${cap - 8}，实际 ${Object.keys(entries).length}`);
-  console.log(`      8+8 场景写次数=${counters.writes}（put=0, delete=8），介质剩 ${Object.keys(entries).length} 条`);
+  assert.equal(entries['老短语-0'], undefined, '被饱和回退踢掉的 老短语-0 没从介质删掉 ⇒ 重启后它会复活');
+  assert.equal(Object.keys(entries).length, cap - 1, `介质条数应为 ${cap - 1}，实际 ${Object.keys(entries).length}`);
+  // 内存表停在 cap 且最后一句新话在（它凭饱和回退占住了位置，下一句才轮换掉它）。
+  assert.equal(hotness.size, cap, `内存表应仍为 ${cap} 条，实际 ${hotness.size}`);
+  assert.ok(hotness.snapshot(0).some((e) => e.text === '新话-7'), '最后一句新话没占住位置 ⇒ 饱和回退失效（表冻结）');
+  console.log(`      饱和 8 句新话：写次数=${counters.writes}（put=0, delete=1），介质 ${Object.keys(entries).length} 条`);
   await persistence.close();
 });
 
