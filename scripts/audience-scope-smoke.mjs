@@ -217,6 +217,45 @@ run(`④ 设置卡片 GHOST_FIELDS 有 ${FIELD}（多行文本形态）`, () => 
   assert.match(block, /writable:\s*true/);
 });
 
+run(`④b 目录字段有自己的超限话术，**不复用**提示词那句（真宿主实测过的缺陷）`, () => {
+  const card = read('src/client/settings-card.tsx');
+  const region = card.slice(card.indexOf(`key: '${FIELD}'`), card.indexOf(`key: '${FIELD}'`) + 3000);
+  // 缺陷形态：目录框超限时弹出「提示词最长 6000 字」——一个与字段无关的约束 + 说错对象。
+  // ⚠️ 这条断言钉的是一个**真崩过的形态**：`tooLong: (max, cur) => t.excludeCwdTooLong(max, cur)`
+  // 会把 `t` 捕获进一个**模块级常量**（`GHOST_FIELDS` 在模块求值时就构造，那时 `t` 不存在），
+  // 真宿主报 `ReferenceError: t is not defined`，整个 `plugins.bundle.config` 槽崩溃
+  // （插件详情页一片空白）。⇒ 字段只能声明**类别**，文案在渲染时按 lang 现取。
+  assert.match(region, /tooLong:\s*'excludeCwd'/,
+    '超限话术要以「类别」声明（tooLong: \'excludeCwd\'）；写成闭包会在模块求值时引用不存在的 `t` 并崩掉整张卡片');
+  assert.ok(!/tooLong:|\bst\.excludeCwdTooLong/.test(region.replace(/tooLong:\s*'excludeCwd'/, ''))
+    || !/tooLong:[^,]*=>/.test(region),
+    '`tooLong` 不能写成箭头函数（那会捕获组件作用域的 `t`）');
+  assert.match(region, /maxChars:\s*EXCLUDE_CWD_MAX_CHARS/,
+    '目录字段的上限必须是共享常量，不能是字面量（字面量会与 schema 分叉）');
+});
+
+run(`④c 上限同源：schema 的 .max() 与卡片引的是**同一个**常量`, () => {
+  const host = read('src/index.ts');
+  assert.match(host, new RegExp(`^\\s*${FIELD}: z\\.string\\(\\)\\.max\\(EXCLUDE_CWD_MAX_CHARS\\)`, 'm'),
+    'schema 没设上限，或用了另一个数字 ⇒ 「界面放过、内核静默拒绝」那个老形状');
+  const scope = read('src/audience-scope.ts');
+  assert.match(scope, /export const EXCLUDE_CWD_MAX_CHARS = 10_000;/,
+    '常量的唯一定义不在 audience-scope.ts（卡片与 schema 都要从那里引）');
+  // 不许在客户端本地再写一份数字：抄来的上限守不住真正的门。
+  const card = read('src/client/settings-card.tsx');
+  assert.ok(!/const EXCLUDE_CWD_MAX_CHARS =/.test(card), '客户端又写了一份本地常量（两份数字迟早分叉）');
+});
+
+run(`④d 两条提示词字段的上限与话术逐字未变（本次改动不许动它们）`, () => {
+  const card = read('src/client/settings-card.tsx');
+  const region = card.slice(card.indexOf("key: 'suggestionPrompt'"), card.indexOf("key: 'completionPrompt'") + 3000);
+  // 两条提示词都显式声明 `PROMPT_MAX_CHARS`，且**没有**自己的 tooLong ⇒ 走缺省的
+  // `promptTooLong`，界面文字与改动前逐字相同。
+  const hits = [...region.matchAll(/maxChars: PROMPT_MAX_CHARS/g)];
+  assert.equal(hits.length, 2, `两条提示词字段都要显式声明 PROMPT_MAX_CHARS，实得 ${hits.length}`);
+  assert.ok(!/tooLong:/ .test(region), '提示词字段不该有自定义 tooLong（文案要保持不变）');
+});
+
 run(`⑤ 两份 README 都写了 ${FIELD}`, () => {
   for (const file of ['README.md', 'README.en.md']) {
     assert.ok(read(file).includes(FIELD), `${file} 没有提 ${FIELD}：用户文档漏一项就是「我不知道有这个」`);

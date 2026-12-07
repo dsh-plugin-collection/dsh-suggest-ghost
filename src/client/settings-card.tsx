@@ -29,6 +29,10 @@ import type { HotnessOp } from '../domain.js';
 // 提示词上限的**唯一出处**（宿主 schema 引的是同一个常量）。卡片需要它来在保存前
 // 挡住超长：内核 zod 拒绝时 `save()` 读不到结论，界面只表现为「点了保存、值没变」。
 import { PROMPT_MAX_CHARS } from '../prompt-override.js';
+// 目录排除表的字符上限：**唯一出处在宿主侧模块**（schema 的 `.max()` 引的是同一个）。
+// 不在客户端本地再写一份数字——抄来的上限与 schema 分叉时，界面挡住的就是另一个长度，
+// 而且它守不住真正的那道门。一致性由 `scripts/audience-scope-smoke.mjs` 集合比对钉住。
+import { EXCLUDE_CWD_MAX_CHARS } from '../audience-scope.js';
 import { MODEL_OPTIONS_PATH } from '../model-catalog.js';
 import {
   bindingConflicts,
@@ -95,6 +99,30 @@ export const GHOST_FIELDS: ReadonlyArray<{
    * 缺省时回落到提示词那一句，以保持两条提示词字段的既有渲染。
    */
   readonly placeholder?: Bilingual;
+  /**
+   * 多行框的字符上限（仅 `kind:'textarea'` 用）。缺省 = 不单独校验。
+   *
+   * ## 为什么必须逐字段，而不是所有 textarea 共用 `PROMPT_MAX_CHARS`
+   * 这里踩过一个真缺陷（真宿主实测，2026-12-07）：目录列表是一个 textarea，但它不是
+   * 「提示词」——把 7200 字的路径列表贴进去，界面弹出「**提示词**最长 PROMPT_MAX_CHARS 字……请精简
+   * 后再保存」，而保存按钮被禁用。拉开这个宽度的是上限本身：PROMPT_MAX_CHARS 给提示词合适，
+   * 给「一行一个路径」的列表则是个**与字段无关的约束**，且失败话术说错了对象。
+   * ⇒ 上限与话术都归字段自己声明，校验只读这里。
+   */
+  readonly maxChars?: number;
+  /**
+   * 超限时用哪一句说明（仅与 `maxChars` 配套）。缺省回落到提示词那一句 —— 两条提示词
+   * 字段就是靠这个缺省保持既有文案逐字不变。
+   *
+   * ## 为什么是「类别」而不是一个函数
+   * `GHOST_FIELDS` 是**模块级常量**，它在模块求值时就被构造出来；而文案字典 `t` 只有在
+   * 组件里、按当前界面语言才能取到。写成 `tooLong: (max, cur) => t.xxx(...)` 会在字段
+   * 定义时就捕获一个**还不存在**的 `t` ⇒ 真宿主实测崩成
+   * `ReferenceError: t is not defined`，整个设置卡片（`plugins.bundle.config` 槽）一起挂掉，
+   * 界面上表现为"插件详情页一片空白"。⇒ 这里只存**选哪一句**的标识，字符串由卡片
+   * 在渲染时按 `lang` 现取。
+   */
+  readonly tooLong?: 'excludeCwd';
   /**
    * 设置卡片分区。
    *
@@ -420,6 +448,13 @@ export const GHOST_FIELDS: ReadonlyArray<{
     kind: 'textarea',
     // 逐字段占位：这里要的是**路径**，不是提示词（共用那句会说反话）。
     placeholder: { zh: '一行一个完整路径，例如 /home/你/workspace/自动化项目', en: 'One full path per line, e.g. /home/you/workspace/automation-project' },
+    // 上限：86 个字符是这台机上最长路径的实测量级，1 万个字符 ≈ 116 个目录。
+    // 远宽松于提示词那一项（PROMPT_MAX_CHARS），因为这一项**没有理由**沿用它——那个数是给"发给模型的
+    // 指令"定的（越长的指令越贵），目录列表的成本只是解析时的字符串比较。
+    maxChars: EXCLUDE_CWD_MAX_CHARS,
+    // 自己的话术：超限时说的必须是「目录」不是「提示词」。真宿主实测见过那句错话术
+    // （见 `maxChars` 的类型注释）。
+    tooLong: 'excludeCwd',
     section: 'llm',
     writable: true,
   },
@@ -438,6 +473,9 @@ export const GHOST_FIELDS: ReadonlyArray<{
       en: 'Empty uses the built-in prompt. Your text replaces it: {{builtin}} keeps the built-in one, {{language}} the detected language, {{maxChars}} the character limit.',
     },
     kind: 'textarea',
+    // 上限照旧取 PROMPT_MAX_CHARS（原来是全体 textarea 共用）；显式声明之后，超限话术仍走缺省的
+    // `promptTooLong` ⇒ 这两条的界面文字与改动前逐字相同。
+    maxChars: PROMPT_MAX_CHARS,
     section: 'llm',
     writable: true,
   },
@@ -631,6 +669,7 @@ export const GHOST_FIELDS: ReadonlyArray<{
       en: 'Empty uses the built-in prompt. {{builtin}}, {{language}} and {{maxChars}} mean the same as in the suggestion prompt.',
     },
     kind: 'textarea',
+    maxChars: PROMPT_MAX_CHARS, // 同上：与建议提示词同一条上限。
     section: 'inline',
     writable: true,
   },
@@ -704,6 +743,9 @@ const zhStrings = {
   promptPlaceholder: '留空 = 使用内置提示词',
   promptTooLong: (max: number, current: number): string =>
     `提示词最长 ${max} 字，当前 ${current} 字，请精简后再保存`,
+  /** 目录排除表超限（**不许复用 promptTooLong**：那句说的是「提示词」，见 maxChars 的注释）。 */
+  excludeCwdTooLong: (max: number, current: number): string =>
+    `目录列表最长 ${max} 字，当前 ${current} 字，请删掉几行后再保存`,
   /** 快捷键控件 */
   keyCapturing: '按下组合键…（Esc 取消）',
   keyEmpty: '点击设置快捷键',
@@ -785,6 +827,8 @@ const enStrings: { [K in keyof typeof zhStrings]: (typeof zhStrings)[K] } = {
   promptPlaceholder: 'Leave empty to use the built-in prompt',
   promptTooLong: (max: number, current: number): string =>
     `Prompts are limited to ${max} characters; this one has ${current}. Shorten it before saving`,
+  excludeCwdTooLong: (max: number, current: number): string =>
+    `The folder list is limited to ${max} characters; this one has ${current}. Remove a few lines before saving`,
   keyCapturing: 'Press a key combo… (Esc to cancel)',
   keyEmpty: 'Click to set a shortcut',
   keyReset: 'Reset',
@@ -1599,13 +1643,27 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
       const raw = String(edits[f.key]).trim();
       return raw === '' || Number.isNaN(Number(raw));
     }
-    if (f.kind === 'textarea') return String(edits[f.key]).length > PROMPT_MAX_CHARS;
+    // 多行框的上限由字段自己声明（见 `maxChars` 的类型注释：所有 textarea 共用
+    // `PROMPT_MAX_CHARS` 会让目录列表被一个与它无关的约束挡住，且话术说错对象）。
+    if (f.kind === 'textarea' && f.maxChars !== undefined) {
+      return String(edits[f.key]).length > f.maxChars;
+    }
     return false;
   };
   /** 非法时的说明（两种非法形态的原因不同，不能共用「请输入数字」）。 */
-  const invalidMessage = (f: (typeof GHOST_FIELDS)[number]): string => f.kind === 'textarea'
-    ? t.promptTooLong(PROMPT_MAX_CHARS, String(edits[f.key] ?? '').length)
-    : t.invalidNumber;
+  const invalidMessage = (f: (typeof GHOST_FIELDS)[number]): string => {
+    if (f.kind !== 'textarea') return t.invalidNumber;
+    const max = f.maxChars ?? PROMPT_MAX_CHARS;
+    const current = String(edits[f.key] ?? '').length;
+    // 按**类别**现取文案：两条提示词字段没有声明 ⇒ 走既有那句（逐字不变）；
+    // 目录列表走它自己那句（「目录列表最长 N 字」），不借提示词的话术。
+    // ⚠️ 不能把 `t.xxx` 收进 `GHOST_FIELDS`（模块级常量求值时没有 `t`，见该字段的注释）。
+    switch (f.tooLong) {
+      case 'excludeCwd': return t.excludeCwdTooLong(max, current);
+      case undefined: return t.promptTooLong(max, current);
+      default: return t.promptTooLong(max, current);
+    }
+  };
   const anyInvalid = GHOST_FIELDS.some(fieldInvalid);
   const setField = (key: string, raw: string | boolean | number): void => {
     setEdits(prev => ({ ...prev, [key]: raw }));

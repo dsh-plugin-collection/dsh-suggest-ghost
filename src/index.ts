@@ -97,6 +97,7 @@ import { hashText32, isSameText } from './text-match.js';
 import {
   audienceTraceFields,
   decideAudience,
+  EXCLUDE_CWD_MAX_CHARS,
   parseExcludeRules,
 } from './audience-scope.js';
 import type { AudienceVerdict } from './audience-scope.js';
@@ -201,7 +202,10 @@ const EditableFields = {
    * 无人在场还有另一种形态——子代理会话（`header.origin === 'subagent'`）——
    * 那是结构事实，本插件**无条件跳过**，刻意不给开关（见 `audience-scope.ts` 模块头）。
    */
-  llmExcludeCwd: z.string().default('').volatile(),
+  // `.max()` 与设置卡片用的是同一个常量（`audience-scope.ts`），不在两处各写一个数字：
+  // 分叉的后果是「界面放过、内核拒绝」，而内核那次拒绝在 `save()` 里读不到结论
+  // ⇒ 用户看到的是「点了保存、值没变」。设上限的理由见那个常量自己的注释。
+  llmExcludeCwd: z.string().max(EXCLUDE_CWD_MAX_CHARS).default('').volatile(),
   /**
    * 「下一条建议」这次辅助调用的推理档位（#35）。
    *
