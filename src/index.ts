@@ -1745,6 +1745,19 @@ export function apply(ctx: Context, config: GenerateConfig): void {
   /** 在途续写生成：sessionId → AbortController（单飞：同会话只保留最新一次）。 */
   const completionPending = new Map<string, AbortController>();
   /**
+   * 每次「被冷却挡下」的累计序号（sessionId → 第 N 次），Gitea #214 R4 的收口侧。
+   *
+   * ## 为什么必须是个**递增序号**而不是一个布尔
+   * 布尔（甚至「每次挡下都写一次同样的 true」）都不够：载荷判重认的是**内容**。
+   * 实测形态比预想更糟——挡下那一次的推送与**上一次失败收口**的推送内容完全相同
+   * （建议格没变、续写格没变、`error` 还粘着、在途位都是无），所以**连第一次**都会被
+   * 判重吃掉，客户端那盏乐观点亮的灯从头到尾没人熄灭。变异实测：把序号从指纹里
+   * 摘掉 ⇒ ⑪ 组红的第一句就是「第一次挡下没写 `_push`」。
+   * 递增序号让每一发挡下都有自己的指纹，代价是每次挡下多一次 `_push` 写入
+   * （比一次模型调用便宜三个数量级，且被冷却本身限速）。
+   */
+  const completionSkipSeq = new Map<string, number>();
+  /**
    * 在途生成**对着哪份草稿**（sessionId → 发起时的 draft）。抢占判据的前半（见
    * `decideInflightPreemption`）要知道旧草稿才能识别「只是追加」。生命周期与
    * `completionPending` 配对：set 在发起处、读只在「槽里有活 controller」时——
@@ -1895,6 +1908,13 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       // 「被冷却挡了」与「客户端根本没发 complete」在日志里完全同形）。
       // 级别 debug：窗口内每次停顿都命中，属高频心跳，默认门槛不该为它出声。
       traceFault('completion-backoff', backoffSkipTrace(sessionId, draftChars, backoffDecision), 20, 'debug');
+      // 客户端在发出 complete 的那一刻就乐观点亮了「生成中」，而这一发**从未发起**：
+      // 不告诉它，那盏灯要一直亮到自己的 60s 兜底 —— 冷却省下了 token，却让用户
+      // 看到一盏永远不会有结果的灯。序号递增（见 completionSkipSeq）保证每一次挡下
+      // 都能真的写出去，不被载荷判重吃掉。
+      const skipSeq = (completionSkipSeq.get(sessionId) ?? 0) + 1;
+      completionSkipSeq.set(sessionId, skipSeq);
+      pushToClient({ ...statePushOf(sessionId), completionSkipSeq: skipSeq });
       return;
     }
     if (backoffDecision.bypassed) {
@@ -2107,6 +2127,8 @@ export function apply(ctx: Context, config: GenerateConfig): void {
      * 滚动升级期间只是没有指示，不会误亮。
      */
     readonly completionPending?: boolean;
+    /** 本会话累计「被冷却挡下」的次数（见 `completionSkipSeq`）。**进指纹**，理由见那里。 */
+    readonly completionSkipSeq?: number;
     /**
      * 指示样式的**实时值**（两个独立开关）。
      *
@@ -2150,6 +2172,8 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     readonly error?: string;
     /** 续写在途（见 `ClientPush.completionPending`）。**进指纹**。 */
     readonly completionPending?: boolean;
+    /** 冷却挡下次数（见 `ClientPush.completionSkipSeq`）。**进指纹**，理由见那里。 */
+    readonly completionSkipSeq?: number;
     /**
      * 指示样式开关的实时值（见 `ClientPush.caretGlow`）。
      *
@@ -2199,7 +2223,9 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     // `cells=both`（payload-split-smoke 的 ②/⑤ 两组就是这么红的）。
     // 代价是：改开关要等下一次真正的建议/热度变化才播报出去——与 `error` 键同性质。
     const pendingKey = o.completionPending === true ? 'P' : '∅';
-    return `${sug}<CPL>${completionKey}<ERR>${o.error ?? ''}<PND>${pendingKey}`;
+    // 冷却挡下的序号必须进指纹，否则第二次挡下会被判重、客户端收不到熄灭信号。
+    const skipKey = o.completionSkipSeq === undefined ? '∅' : `S${o.completionSkipSeq}`;
+    return `${sug}<CPL>${completionKey}<ERR>${o.error ?? ''}<PND>${pendingKey}<SKP>${skipKey}`;
   };
 
   const hotSigOf = (o: HotSig): string => {
@@ -2257,6 +2283,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     // 生成中指示：三个键都必须**随载荷现算**。前两个只在 true 时写（事件语义），
     // 后两个恒写（配置语义：省略会让"关掉"与"没说过"同形）。
     ...(p.completionPending === true ? { completionPending: true } : {}),
+    ...(p.completionSkipSeq !== undefined ? { completionSkipSeq: p.completionSkipSeq } : {}),
     caretGlow: p.caretGlow === true,
     boxGlow: p.boxGlow === true,
     // #227 续：当前会话目录。省略 = 「这一格没说话」；显式 null = 该会话没有 cwd。

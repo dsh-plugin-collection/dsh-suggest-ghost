@@ -354,6 +354,7 @@ async function drive(moduleUrl, steps, opts = {}) {
     if (s.explicit !== undefined) ops.explicit = s.explicit;
     const callsBefore = llm.calls;
     const linesBefore = allLines().length;
+    const pushBefore = settings.document[NS]?._push;
     await root.settings.update(NS, { _ops: JSON.stringify({ rev: ++rev, ops: [ops] }) });
     /**
      * 等这一发**收口**，等的是进度信号而不是猜测的时间。
@@ -374,6 +375,9 @@ async function drive(moduleUrl, steps, opts = {}) {
     out.push({
       draft: s.draft,
       newCalls: llm.calls - callsBefore,
+      // 载荷判重的直接观测：这一发有没有真的写进 `_push`（写两次同内容 = 第二次被吃掉）
+      pushChanged: settings.document[NS]?._push !== pushBefore,
+      pushPayload: settings.document[NS]?._push ?? 'null',
       skipped: lines.filter((l) => /completion skipped: after \d+ network failures/.test(l)),
       bypassed: lines.filter((l) => /completion explicit during backoff:/.test(l)),
       generated: lines.filter((l) => /completion generated session=/.test(l)),
@@ -587,6 +591,58 @@ delete process.env.DSH_SUGGEST_GHOST_TRACE;
 Date.now = realNow;
 
 console.log(notes.join('\n'));
+await run('⑪ 冷却挡下的熄灭信号：连续两次挡下必须**各写一次**（序号进指纹）', async () => {
+  // 这条钉的是我差点给自己埋的坑，而且坑比预想深：把 completionSkipSeq 摘出指纹之后，
+  // 红的第一句是「第一次挡下没写 _push」——因为挡下那一次的载荷与**上一次失败收口**那次
+  // 内容完全相同（建议格/续写格没变、error 还粘着、在途位都是无），判重连第一次都吃掉。
+  // 也就是说：没有序号，这个熄灭信号一次都发不出去，而日志里两次挡下都有痕——
+  // 观测上「都处理了」，行为上什么都没送到。
+  const D = '这份草稿足够长用来触发续写并且两次都该被挡';
+  captureOn();
+  const mm = await drive(undefined, [{ draft: D }, { draft: D }, { draft: D }, { draft: D }]);
+  assert.ok(mm[0].newCalls > 0 && mm[1].newCalls > 0, '前置：前两次必须真的失败（否则没攒够计数）');
+  assert.equal(mm[2].newCalls, 0, '前置：第 3 发确实被冷却挡下');
+  assert.equal(mm[3].newCalls, 0, '前置：第 4 发也被挡下');
+  assert.equal(mm[2].skipped.length, 1, '第 3 发要留下一行挡下痕');
+  // 第 4 发**故意不**再留一行：`traceFault(..., 20, 'debug')` 的理由闸每 20 次放行一行，
+  // 那是 #98 的降噪成果，不许为了这条判据去摘。要紧的不变量是熄灭信号——它走
+  // `_push`，与留痕节流无关。下面三条（pushChanged / 载荷不同 / 序号递增）才是本组的靶心。
+  assert.ok(mm[3].skipped.length <= 1, '挡下痕的条数不该被本组当成判据');
+  const hostSrc = readFileSync(join(REPO, 'src/index.ts'), 'utf8');
+  assert.match(hostSrc, /traceFault\('completion-backoff',[^\n]*,\s*20,\s*'debug'\)/,
+    '留痕节流被改动 ⇒ 上面那句"故意不再留一行"的前提没了，本组要一起重读');
+  assert.ok(mm[2].pushChanged, '第一次挡下没写 `_push` ⇒ 客户端那盏乐观点亮的灯要亮满 60s 兜底');
+  assert.ok(mm[3].pushChanged,
+    '第二次挡下被载荷判重吃掉 ⇒ completionSkipSeq 没进指纹，这正是本组存在的理由');
+  assert.notEqual(String(mm[2].pushPayload), String(mm[3].pushPayload), '两次挡下的载荷相同 ⇒ 判重必然发生');
+  for (const pay of [mm[2].pushPayload, mm[3].pushPayload]) {
+    assert.ok(/completionSkipSeq/.test(String(pay)), '载荷里没有 completionSkipSeq 这个键');
+  }
+  const seqOf = (t) => Number(/"completionSkipSeq":(\d+)/.exec(String(t))?.[1] ?? -1);
+  assert.ok(seqOf(mm[3].pushPayload) > seqOf(mm[2].pushPayload),
+    `序号没递增（${seqOf(mm[2].pushPayload)} → ${seqOf(mm[3].pushPayload)}）⇒ 第二次仍会被判重`);
+  // 熄灭侧的观测：宿主推的是「不在途」，客户端要能据此灭灯（判据本体在 pending-clock-smoke）
+  assert.ok(!/"completionPending":true/.test(String(mm[3].pushPayload)),
+    '挡下那一发不该带在途位 ⇒ 客户端会认为还在生成');
+  captureOff();
+});
+
+await run('⑫ 接线两端都在：宿主写该键、客户端读它并越过 #174 那条不采信', () => {
+  // 只有纯函数改对而宿主/客户端没接上 = 死代码；只有接上而纯函数没改 = 永不熄灭。
+  const host = readFileSync(join(REPO, 'src/index.ts'), 'utf8');
+  const client = readFileSync(join(REPO, 'src/client/index.ts'), 'utf8');
+  const clock = readFileSync(join(REPO, 'src/client/pending-clock.ts'), 'utf8');
+  assert.match(host, /\$\{sug\}<CPL>.*<PND>\$\{pendingKey\}<SKP>\$\{skipKey\}/,
+    '宿主指纹里没拼上 skipKey ⇒ 第二次挡下必然被判重');
+  assert.match(host, /completionSkipSeq: skipSeq/, '宿主挡下那一支没把序号推出去');
+  assert.match(client, /shouldFollowHostFalse\(localPending, next\.completionPending, [^)]*\)/,
+    '客户端调用没传第三个参数 ⇒ 纯函数改了也没人用');
+  assert.match(clock, /if \(hostSkipped\) return true;/, '纯函数那支被删了');
+  const lib = readFileSync(join(LIB, 'client.js'), 'utf8');
+  assert.ok(lib.includes('completionSkipSeq'), '入库产物里没有这个键（src 与 lib 分叉）');
+});
+
+
 console.log(results.join('\n'));
 console.log(failed === 0
   ? `\n✅ completion-backoff-smoke: ${results.length} 组全过（判据穷尽含两侧边界 / 正控在拦下之前 / 真宿主 挡-豁免-出窗-清零-跨会话 / 两份传输层判据逐字+行为同源 / explicit 穿过 ops 通道 / ${MUTANTS.length} 个变异体全部翻转）；回收 ${tempDirs.length} 个变异产物目录`
