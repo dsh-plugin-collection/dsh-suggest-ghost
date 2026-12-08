@@ -349,7 +349,7 @@ run('★ Gitea #174：onSettle 的入参形状（四种出口都要带上理由�
   assert.match(src, /errorText/, '收口处必须把底层报错摘要一起交给 onSettle');
 });
 
-run('设置页字段集合与基线一致（共 41 项：两个推理档位、流式投递、路由继承、两个生成中指示开关、键位提示、两个提示词模板、六个键位项，以及 #190 的续写上下文上限）', () => {
+run('设置页字段集合与基线一致（共 42 项：两个推理档位、流式投递、路由继承、两个生成中指示开关、键位提示、两个提示词模板、六个键位项、#190 的续写上下文上限，以及 #227 的项目目录排除表）', () => {
   const hostSource = readFileSync(fileURLToPath(new URL('../src/index.ts', import.meta.url)), 'utf8');
   // 只截 `const EditableFields = {` 这个对象字面量本身：从起始 brace 找到它自己的
   // `};`。上一版在这里用 indexOf('/** 配置 schema') 取右边界，而源码里那句写在
@@ -389,7 +389,13 @@ run('设置页字段集合与基线一致（共 41 项：两个推理档位、�
     // #47 新增的 volatile 设置项（会话路由继承开关，默认关）。登记到这里 = 承认它同时牵动了
     // schema、live-settings 键表与设置卡三处；漏一处就是「设置页改了不生效」那个老形状。
     'inheritSessionRoute',
-    'llmEnabled', 'suggestionReasoningEffort', 'streamingDelivery',
+    'llmEnabled',
+    // #227 无人在场的项目目录（声明在 `llmEnabled` 之后）。登记进基线 = 承认它同时牵动
+    // schema / generate 两处 readVolatile / live-settings 键表 / 设置卡 / 两份 README，以及
+    // **三条接线**（handleTurnEnd / handleComplete / handleRegen 的闸）。判据钉在
+    // `scripts/audience-scope-smoke.mjs`（含「闸在生成之前」的顺序断言）。
+    'llmExcludeCwd',
+    'suggestionReasoningEffort', 'streamingDelivery',
     // 生成中指示的两条（2026-11-06）：**默认值刻意不同** —— 框发光默认开、光标呼吸默认关。
     // 两者**互不影响**（各出一条 CSS、各挂一个开关），可由用户同时开启；四条组合由
     // scripts/pending-indicator-smoke.mjs 逐格断言。声明顺序必须与 `EditableFields` 一致。

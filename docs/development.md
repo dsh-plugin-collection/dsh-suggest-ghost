@@ -7,16 +7,17 @@
 ## 模块地图
 
 ```
-宿主侧 src/*.ts（25 个模块）。每个文件开头都有一段自己的职责注释，这里只分层，不逐条重抄：
+宿主侧 src/*.ts（27 个模块）。每个文件开头都有一段自己的职责注释，这里只分层，不逐条重抄：
   入口与配置   index.ts：turn/end(completed) → 有界生成；Config 的 40 个 .volatile() 项投影成设置卡 6 个分区
   生成链       generate.ts（转录 → 脱敏 → routeOf 选路 → llm.stream → 净化，flattenConfig 拍平 volatile 引用）、
                transcript.ts、sanitize.ts、inline.ts + completion-gate.ts（停顿续写）、prompt-override.ts、regen.ts、forget.ts
   状态与通道   settings.ts（_push / _hot / _residual / _ops 载荷形状 + effectiveConfig）、deferred-writes.ts、live-settings.ts、
-               hotness.ts + hotness-store.ts + hotness-domain-pool.ts、coldstart.ts、domain.ts、projection.ts
+               hotness.ts + hotness-store.ts + hotness-domain-pool.ts、coldstart.ts、domain.ts、projection.ts、
+               audience-scope.ts（#227：子代理会话与排除目录的「无人在场」判定，三条 LLM 路径共用）
   路由与留痕   model-catalog.ts（卡片两个下拉框的数据源）、stream.ts + stream-service.ts、
                trace.ts + trace-gate.ts + fault-signature.ts、text-match.ts
 
-客户端 src/client/（25 个模块，判据尽量抽成纯函数以便离线断言）：
+客户端 src/client/（26 个模块，判据尽量抽成纯函数以便离线断言）：
   index.ts 渲染幽灵（remoteSettingsScope() 适配 settings-scope.ts 的 scope 最小面）；
   keyspec.ts 是键位仲裁表（ownerOfKey / KEY_TABLES / bindingConflicts），accept-key / accept-guard / accept-source /
   yield-key 判采纳，overlay-geometry 与 completion-align 判几何与对齐，history 与 chunk 判打分与逐词切分，

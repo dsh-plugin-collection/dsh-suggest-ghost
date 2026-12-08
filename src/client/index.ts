@@ -461,6 +461,12 @@ type HotPushedPayload = {
   historySessionId?: unknown;
   /** 忽略表快照（「别再给我补这句」）。`null`/缺省 = 这一格没说话（保留现值）。 */
   ignored?: unknown;
+  /**
+   * 当前会话目录（#227 续）。**走热格而不是建议格**：
+   * 它是会话侧状态、与建议内容无关，而 `locate` 恰恰发生在「建议没变」的时候——
+   * 放进建议格会因指纹不变而写不出去（详见 host 侧 `HotSig.sessionCwd` 的注释）。
+   */
+  sessionCwd?: unknown;
 };
 
 /** 投影键（与 host 端 PROJECTION_KEY 一致）。 */
@@ -2019,6 +2025,14 @@ function applyBody(ctx: Context): void {
     historySessionId: string | null;
     /** 建议所属会话；与当前会话不符时隐藏 LLM 建议。 */
     suggestionSessionId: string | null;
+    /**
+     * 当前会话的工作目录（#227 续，给设置卡片的「加入当前项目」按钮用）。
+     *
+     * `null` = 该会话没有 cwd（隐掉按钮）；`undefined` = 这一格没说话（保留现值）。
+     * 两个形态必须分开：合成一个会让「宿主换了会话、新会话没 cwd」与「这次推送只谈了
+     * 热度」同形，前者该隐按钮、后者不该动它。
+     */
+    sessionCwd: string | null | undefined;
   } = {
     historyEnabled: true,
     historyCrossSession: false,
@@ -2062,6 +2076,8 @@ function applyBody(ctx: Context): void {
     // 造成任何错误行为（空表 = 不过滤，与「没忽略过」同形），而缓存它要新增一份
     // 冷启动载荷字段，属于另一件事。
     ignored: [],
+    // 初值 undefined = 「还没听说过」；卡片据此在第一次推送前不画按钮。
+    sessionCwd: undefined,
     history: cached.history ?? [],
     historySessionId: cached.historySessionId ?? null,
     suggestionSessionId: cached.suggestionSessionId ?? null,
@@ -3409,6 +3425,12 @@ function applyBody(ctx: Context): void {
               ? (typeof hotSource.historySessionId === 'string' ? hotSource.historySessionId : null)
               : settings.historySessionId,
             suggestionSessionId: typeof pushed?.suggestionSessionId === 'string' ? pushed.suggestionSessionId : null,
+            // #227 续：三态解析，**从热格读**（`_push` 里没有这个键）。
+            // 省略 = 「这一格没说话」⇒ 保留现值；显式 null = 该会话没有 cwd ⇒ 记 null；
+            // 字符串 ⇒ 记下来。
+            sessionCwd: hotSource === null || hotSource === undefined || !('sessionCwd' in hotSource)
+              ? settings.sessionCwd
+              : (typeof hotSource.sessionCwd === 'string' ? hotSource.sessionCwd : null),
             // #127：宿主只在 true 时写 ⇒ 缺省即「不在途」。旧宿主不给键也读 false（升级期无害）。
             regenPending: pushed?.regenPending === true,
             // 续写在途：同一套缺省语义（宿主只在 true 时写）。
@@ -4018,6 +4040,12 @@ function applyBody(ctx: Context): void {
                 // 表现为"档位永远文本框，而且连诊断都不显示"）。
                 inject: () => ({
                   scope: formScope, locale, surface: 'detail' as const,
+                  // #227 续：当前会话目录（`_push` 带下来的）。返回 null = 说不出（卡片隐按钮）。
+                  currentSessionCwd: () => {
+                    // 每次被调用都可能是一次渲染；`requestSessionCwd` 内部按会话去重。
+                    requestSessionCwd();
+                    return settings.sessionCwd ?? null;
+                  },
                   modelCatalog: () => officialCatalogReader?.() ?? null,
                   modelCatalogDiag: () => officialCatalogDiag,
                   modelCatalogSubscribe: (listener: () => void) => {
@@ -4102,6 +4130,33 @@ function applyBody(ctx: Context): void {
     ctx.effect(() => disposeFailureNote, 'dsh-suggest-ghost: input overlay failure note');
   }
 
+  /**
+   * #227 续：让宿主把这个会话的目录送下来（应答走既有的 `_push.sessionCwd`）。
+   *
+   * ## 为什么卡片要「问一次」而不是等推送
+   * `sessionCwd` 随 `statePushOf` 播报，而后者只在**有会话活动**时发生（pull / 回合结束）。
+   * 用户常常是在别处打开插件详情页配这一项 —— 那时没有任何会话活动，卡片永远等不到值，
+   * 「加入当前项目」按钮就画不出来（真宿主实测：`hasAddBtn: false`）。
+   *
+   * ## 节流与去重
+   * 卡片每次渲染都会调 `currentSessionCwd()`，不节流就是每个帧一次 settings 写
+   * （`_ops` 会落进 profile 文档）。这里按**会话 id** 去重：问过就不再问，
+   * 直到那个会话换掉。宿主那边没会话时答 `null`，卡片据此隐按钮，不会反复问。
+   */
+  let locateAskedFor: string | null = null;
+  /** `locate` 的 rev 计数（与 `_ops` 其它写入共用通道；宿主不去重，各记各的）。 */
+  let locateRev = 0;
+  const requestSessionCwd = (): void => {
+    const sessionId = currentSessionIdOf(sessions.list.getSnapshot());
+    if (sessionId === undefined || sessionId === locateAskedFor) return;
+    locateAskedFor = sessionId;
+    locateRev += 1;
+    void writeOps(
+      JSON.stringify({ rev: locateRev, ops: [{ op: 'locate', sessionId }] }),
+      'pull',
+    );
+  };
+
   const remoteForCard = remoteOf(ctx);
   if ((ctx as any).slots === undefined || remoteForCard?.settings === undefined) return;
 
@@ -4127,6 +4182,12 @@ function applyBody(ctx: Context): void {
     // 与代次无关，不必改卡片本体。
     inject: () => ({
       scope: cardScope, locale, surface: 'settings' as const,
+      // 同详情页那一处：两个入口必须传同一组能力（否则一个入口有按钮、另一个没有）。
+      currentSessionCwd: () => {
+                    // 每次被调用都可能是一次渲染；`requestSessionCwd` 内部按会话去重。
+                    requestSessionCwd();
+                    return settings.sessionCwd ?? null;
+                  },
       modelCatalog: () => officialCatalogReader?.() ?? null,
       modelCatalogDiag: () => officialCatalogDiag,
       modelCatalogSubscribe: (listener: () => void) => { officialCatalogListener = listener; return () => { if (officialCatalogListener === listener) officialCatalogListener = null; }; },

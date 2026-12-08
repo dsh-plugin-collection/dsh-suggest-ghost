@@ -16,6 +16,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import './lib/smoke-guard.mjs';
 
 const MAX_H = 336;   // --dsh-composer-text-max-height
 const LINE_H = 24;   // line-height

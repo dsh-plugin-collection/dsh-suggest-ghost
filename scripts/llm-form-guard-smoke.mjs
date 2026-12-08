@@ -34,6 +34,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildFullAccept, gateAccept, LEGACY_FRAME_HINT } from '../src/client/accept-guard.ts';
 import { stripCommandPrefix } from '../src/client/history.ts';
+import './lib/smoke-guard.mjs';
 
 let failed = 0;
 const run = (name, fn) => {

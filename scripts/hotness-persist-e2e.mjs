@@ -4,6 +4,18 @@
 // 先构建再跑（#49）：
 //   ./node_modules/.bin/tsc -p tsconfig.json && node build.mjs
 //
+// ## 本文件在「落盘裁剪」改动之后的语义（#152，读之前先看这段）
+//
+// 落盘现在只写 `count >= 2` 或 `pinned === true` 的记录（理由见 `src/hotness-store.ts`
+// 的 `PERSIST_MIN_COUNT`），value 里也不再重复一份 `text`（键就是文本）。
+// 于是本文件里**两处期望被明确改过**，不是"顺手调绿"：
+//  1. 第一轮：`查日志`（count=1、未固定）**不再**出现在介质里 —— 而它在**同一进程的
+//     内存表**里照旧可见。这是本改动要的语义：频次累加器只留会重复出现的，
+//     但「这句话今天能不能被补全」不受影响（正文仍在会话历史里）。
+//  2. 第二轮：重启后 `查日志` **不再恢复**（介质里没有它）⇒ snapshot 只剩 `部署服务`。
+//     这正是「重启后 count=1 的条目消失」这条语义变化本身，断言改成钉住它，
+//     而不是把它当回归。反向的自证在 `scripts/hotness-persist-slim-smoke.mjs`（top-50 逐条不变）。
+//
 // ## 在 git worktree 里跑（本文件与另两条 e2e 同此口径）
 //  - **别用 `pnpm build` / `pnpm test:e2e`**：worktree 里的 `node_modules` 是指向主仓的
 //    **软链**，pnpm 的依赖状态检查（`runDepsStatusCheck`）会因此判依赖不一致直接失败，
@@ -46,15 +58,21 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   hotness.recordUserText('部署服务', 2, 's2'); // 同会话相邻重复不计
   hotness.recordUserText('部署服务', 3, 's2'); // 跨会话再出现 → count 2
   hotness.recordUserText('查日志', 3, 's1');
+  // 内存表里两条都在（裁剪只影响**落盘**，不影响内存热度）——
   await persistence.flush();
+  assert.deepEqual(
+    hotness.snapshot(10).map(({ text, count }) => ({ text, count })),
+    [{ text: '部署服务', count: 2 }, { text: '查日志', count: 1 }],
+    '内存表不该被落盘裁剪影响：count=1 的条目仍在，只是不写进介质',
+  );
   const medium = JSON.parse(readFileSync(mediumFile, 'utf8'));
   assert.equal(medium.unit.name, 'suggest_ghost_hotness');
-  assert.equal(medium.unit.version, 1);
+  assert.equal(medium.unit.version, 1, '裁剪 + 去重复正文**不许**动版本号（旧盘必须照常能开）');
+  // ① count=1 且未固定（`查日志`）不进介质；② value 里不再重复一份 text（键就是文本）。
   assert.deepEqual(medium.tables.entries, {
-    部署服务: { text: '部署服务', count: 2 },
-    查日志: { text: '查日志', count: 1 },
+    部署服务: { count: 2 },
   });
-  console.log('✅ e2e：第一轮落盘内容正确', JSON.stringify(medium.tables.entries));
+  console.log('✅ e2e：第一轮落盘内容正确（count>=2 才落盘、value 不带 text）', JSON.stringify(medium.tables.entries));
   await persistence.close();
 }
 
@@ -63,12 +81,17 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const { hotness, persistence } = setupHotnessPersistence(root);
   for (let i = 0; !persistence.ready && i < 100; i += 1) await sleep(20);
   assert.equal(persistence.ready, true);
+  // ⚠️ `查日志`（count=1）**不再恢复**：它不是被删了，而是从来没落过盘。
+  // 这就是「重启后 count=1 的条目消失」那条语义变化本身。它对补全零影响：
+  // count=1 排不进任何 top-K（实测 top-50 最低 count 是 5），而这句话的正文
+  // 仍在会话历史里、仍能被历史前缀补全用到。
   assert.deepEqual(hotness.snapshot(10).map(({ text, count }) => ({ text, count })), [
     { text: '部署服务', count: 2 },
-    { text: '查日志', count: 1 },
-  ]);
+  ], 'count=1 的条目不该在重启后复活（介质里没有它）');
   // 恢复条目在新会话里再次出现 → live + 持久频次合并，lastSeq 推进到 live 轨道。
   hotness.recordUserText('部署服务', 5, 's3');
+  // `查日志` 在本进程里再说一次 → 以 count=1 重新进内存表（不落盘）。
+  hotness.recordUserText('查日志', 6, 's3');
   assert.deepEqual(hotness.snapshot(10), [
     { text: '部署服务', count: 3 },
     { text: '查日志', count: 1 },
@@ -76,7 +99,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   await persistence.flush();
   const medium = JSON.parse(readFileSync(mediumFile, 'utf8'));
   assert.equal(medium.tables.entries['部署服务'].count, 3);
-  console.log('✅ e2e：重启后频次恢复 + 合并 + 再落盘全部正确');
+  assert.equal(medium.tables.entries['查日志'], undefined, 'count=1 的条目仍然不该落盘');
+  console.log('✅ e2e：重启后频次恢复 + 合并 + 再落盘全部正确（count=1 恒不落盘）');
   await persistence.close();
 }
 
@@ -84,32 +108,33 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 {
   const { hotness, persistence } = setupHotnessPersistence(root);
   for (let i = 0; !persistence.ready && i < 100; i += 1) await sleep(20);
-  // 固定「查日志」+ 删除「部署服务」+ 新增手工候选（默认固定）。
+  // ⚠️ 本轮的期望在落盘裁剪之后改过（不是调绿）：`查日志` 上一轮没有落盘（count=1），
+  // 所以重启后它**不在表里** ⇒ 对它 `pin` 是 no-op（固定必须是已存在的条目）。
+  // 于是本轮能验的就变成 2 笔：删除 `部署服务` + 新增手工候选（默认固定）。
+  // 「pinned 且 count=1 仍要落盘」这条**没有丢** —— 它由 `手工候选` 承担（count=1、
+  // pinned=true，必须进介质），专门用例见 `scripts/hotness-persist-slim-smoke.mjs`。
   assert.equal(persistence.applyOps([
     { op: 'pin', text: '查日志', pinned: true },
     { op: 'delete', text: '部署服务' },
     { op: 'add', text: '手工候选', pinned: true },
-  ]), 3);
-  // 两条都固定（组内次序属实现细节，不判定）；pinned 恒置顶于未固定者。
+  ]), 2, '`查日志` 不在表里（count=1 没落盘）⇒ pin 是 no-op，只剩 delete + add 两笔');
+  // 剩下的就是那条手工新增的固定条目（count=1 但 pinned ⇒ 例外，必须落盘）。
   assert.deepEqual(
-    hotness.snapshot(10).map((e) => ({ t: e.text, c: e.count, p: e.pinned === true })).sort((a, b) => a.t.localeCompare(b.t)),
-    [
-      { t: '手工候选', c: 1, p: true },
-      { t: '查日志', c: 1, p: true },
-    ],
+    hotness.snapshot(10).map((e) => ({ t: e.text, c: e.count, p: e.pinned === true })),
+    [{ t: '手工候选', c: 1, p: true }],
   );
   await persistence.flush();
   let medium = JSON.parse(readFileSync(mediumFile, 'utf8'));
-  assert.equal(medium.tables.entries['查日志'].pinned, true, '固定标记应落盘');
-  assert.equal(medium.tables.entries['手工候选'].pinned, true);
+  assert.equal(medium.tables.entries['手工候选'].pinned, true, '固定标记应落盘（count=1 也不例外）');
+  assert.equal(medium.tables.entries['手工候选'].text, undefined, 'value 里不该再有重复的正文');
   assert.equal(medium.tables.entries['部署服务'], undefined, '删除应同步到持久层');
   await persistence.close();
 
   // 重启后恢复：固定条目回到置顶位（组内次序属实现细节，只判集合与标记）。
   const second = setupHotnessPersistence(root);
   for (let i = 0; !second.persistence.ready && i < 100; i += 1) await sleep(20);
-  assert.deepEqual(second.hotness.snapshot(10).map((e) => e.text).sort(), ['手工候选', '查日志']);
-  assert.deepEqual(second.hotness.snapshot(10).map((e) => e.pinned === true), [true, true]);
+  assert.deepEqual(second.hotness.snapshot(10).map((e) => e.text), ['手工候选']);
+  assert.deepEqual(second.hotness.snapshot(10).map((e) => e.pinned === true), [true]);
   // 非法 ops 载荷解析：畸形 JSON / 未知 op / 空载荷都**不产生任何 op、不抛**。
   //
   // 断言口径更新（#49）：`parseHotnessOps` 的返回值在 v0.5.0（fcc3a05）从「ops 数组」
@@ -134,8 +159,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   assert.deepEqual(unknownOp.ops, [], '未知 op 不该被放行');
   assert.equal(unknownOp.rejected?.kind, 'schema', `未知 op 该标成 schema 失败：${JSON.stringify(unknownOp.rejected)}`);
   assert.equal(second.persistence.applyOps([{ op: 'pin', text: '不存在的条目', pinned: true }]), 0);
-  // 清空全部 → 持久层同步删除。
-  assert.equal(second.persistence.applyOps([{ op: 'clear' }]), 2);
+  // 清空全部 → 持久层同步删除。（表里现在只剩 1 条：`查日志` 从未落盘、也不复活。）
+  assert.equal(second.persistence.applyOps([{ op: 'clear' }]), 1);
   await second.persistence.flush();
   medium = JSON.parse(readFileSync(mediumFile, 'utf8'));
   assert.deepEqual(medium.tables.entries, {});
