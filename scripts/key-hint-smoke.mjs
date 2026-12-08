@@ -37,6 +37,7 @@ const test = (name, fn, detail) => { cases.push({ name, fn, detail }); };
 // 谁漂移都会红——过去这里直接手写 `acceptKey/wordAccept` 字段，等于测试自己复刻了一遍判据。
 import { bindingTableFor } from '../src/client/accept-key.ts';
 import { hintSegments, keyFactsOf, specMatches } from '../src/client/keyspec.ts';
+import './lib/smoke-guard.mjs';
 
 const SETTINGS = {
   acceptKey: 'Tab',

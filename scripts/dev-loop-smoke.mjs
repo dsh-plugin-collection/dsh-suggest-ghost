@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { check, entryPaths, findIgnoredButTracked } from './gitignore-check.mjs';
 import { inspect, newestFile } from './artifact-freshness.mjs';
+import './lib/smoke-guard.mjs';
 
 let cases = 0;
 const run = (name, fn) => {

@@ -161,15 +161,40 @@ await run('⑧ 固定条目不参与淘汰；固定数多于上限时表留在�
   assert.equal(t.size, cap, `已在上限内时 enforceCap 不该再动表（dropped=${dropped}）`);
 });
 
-await run('⑨ 淘汰挑的是「最久没再出现」的，不是频次最低的（与卡片文案一致）', () => {
+await run('⑨ 淘汰先按「用没用过第二次」分层，层内才按最近性（卡片文案一致）', () => {
   const cap = HOT_TABLE_MIN_ENTRIES;
   const t = new HotnessTable(undefined, undefined, () => cap);
-  // 老高频：出现 5 次，但 seq 很旧
-  for (let i = 0; i < 5; i++) t.recordUserText('老的高频', i, 's1');
+  // 老高频：跨会话出现 5 次（count=5 ⇒ 反复使用层），但 seq 很旧。
+  // ⚠️ 必须跨会话：同会话相邻重复会被去重，count 停在 1，那样它自己也是「一次性短语」。
+  for (let i = 0; i < 5; i++) t.recordUserText('老的高频', i, `s${i}`);
+  assert.equal(t.snapshot(0).find((e) => e.text === '老的高频').count, 5, '跨会话重复应累计到 5');
   for (let i = 0; i < cap; i++) t.recordUserText(`新的第${i}条`, 1000 + i, 's1');
   const snap = t.snapshot(200).map((e) => e.text);
-  assert.ok(!snap.includes('老的高频'), '按最近性淘汰时，这条最旧的高频短语应该先走');
-  assert.equal(t.snapshot(200).find((e) => e.text === '新的第9条') !== undefined, true);
+  // (a) 正面断言：count=5 的老高频必须活过一整轮一次性新话。
+  // 修复前这里断言的是 `!snap.includes('老的高频')` —— 那把缺陷（seq 先行、count 只当
+  // 同 seq 次级键）当成了预期钉着，重启后整张表就是这么被一份会话清空的（#152）。
+  assert.ok(snap.includes('老的高频'),
+    'count>=2 的条目必须先活过 count=1 的一次性新话（分层淘汰；这条红了 = 层序错了）');
+  // (b) 层内最近性仍然有效：两条都在反复使用层，lastSeq 更旧的那条先走。
+  // 这段不能删：删掉就等于「改判据让闸变绿」—— 分层若同时废掉最近性，表就再也不学新东西。
+  const t2 = (() => {
+    let c = HOT_TABLE_MIN_ENTRIES + 3; // 53，下限是 50 ⇒ 调到 50 才有 3 名纯层内竞争
+    const table = new HotnessTable(undefined, undefined, () => c);
+    for (let i = 0; i < c; i++) {
+      table.recordUserText(`重复${i}`, i * 2, `a${i}`);
+      table.recordUserText(`重复${i}`, i * 2 + 1, `b${i}`);
+    }
+    c = HOT_TABLE_MIN_ENTRIES;
+    table.enforceCap();
+    return table;
+  })();
+  const after = t2.snapshot(0).map((e) => e.text);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(!after.includes(`重复${i}`), `层内 lastSeq 更旧的 重复${i} 应当先走（最近性被分层废掉了？）`);
+  }
+  for (let i = 3; i < HOT_TABLE_MIN_ENTRIES + 3; i++) {
+    assert.ok(after.includes(`重复${i}`), `重复${i} 不该被淘汰`);
+  }
 });
 
 console.log(failed === 0 ? '\n✅ hotness-cap-smoke: 全部通过' : `\n❌ hotness-cap-smoke: ${failed} 条不合格`);

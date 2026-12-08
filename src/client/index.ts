@@ -62,7 +62,10 @@ import {
   anchorMovedBeyond,
   configValuesEqual,
   decideInlineArm,
+  decideInlineSend,
   decideOverlayPaint,
+  defaultComposerActive,
+  defaultPageVisible,
   initialInlineArmState,
   initialTallyState,
   OPS_TRACE_PREFIX,
@@ -75,6 +78,7 @@ import {
   type AnchorPoint,
   type InlineArmGhostKind,
   type InlineArmState,
+  type InlineScene,
   type OverlayShape,
   type SlotEmitGate,
   type TallyState,
@@ -457,6 +461,12 @@ type HotPushedPayload = {
   historySessionId?: unknown;
   /** 忽略表快照（「别再给我补这句」）。`null`/缺省 = 这一格没说话（保留现值）。 */
   ignored?: unknown;
+  /**
+   * 当前会话目录（#227 续）。**走热格而不是建议格**：
+   * 它是会话侧状态、与建议内容无关，而 `locate` 恰恰发生在「建议没变」的时候——
+   * 放进建议格会因指纹不变而写不出去（详见 host 侧 `HotSig.sessionCwd` 的注释）。
+   */
+  sessionCwd?: unknown;
 };
 
 /** 投影键（与 host 端 PROJECTION_KEY 一致）。 */
@@ -551,6 +561,25 @@ function isComposerElement(el: Element | null): boolean {
 /** 事件目标是否为会话输入框。 */
 function isComposerTarget(target: EventTarget | null): boolean {
   return target instanceof Element && isComposerElement(target);
+}
+
+/**
+ * 停顿续写的**现场读数**（Gitea #214 R2）：页面可见性 + 会话输入框是否当前活动。
+ *
+ * 具名 + 可注入，形状照 `dsh-group-status/src/client/cross-plugin-summary.ts:73` 的
+ * `defaultCanPoll()`：判据本体（`decideInlineSend` / `defaultPageVisible` /
+ * `defaultComposerActive`）都在纯模块里，可被 node 直接喂假读数；本函数只负责**在调用那一刻**
+ * 读一次 DOM。所以它必须被现调而不是缓存——armed 时读过一次，到期还得再读一次
+ * （copilot.vim 的 `if a:bufnr !=# bufnr('') || mode() !=# 'i' | return` 正是这个形状）。
+ *
+ * 没有 `document`（node 侧直载产物的冒烟）⇒ 两条读数都按「一切正常」给，这条闸一个字节都不拦。
+ */
+function inlineSceneNow(): InlineScene {
+  if (typeof document === 'undefined') return { pageVisible: true, composerActive: true };
+  return {
+    pageVisible: defaultPageVisible(document),
+    composerActive: defaultComposerActive(document, (el) => el instanceof Element && isComposerElement(el)),
+  };
 }
 
 /**
@@ -1815,6 +1844,8 @@ function applyBody(ctx: Context): void {
    */
   const traceGates: Record<string, string | null> = {
     'inline-arm-cancel': null,
+    // #214 R2：到期复核把这一发扣下了（页面不可见 / 输入框不是当前活动的那个）。
+    'inline-fire-blocked': null,
     'tab-abandon': null,
     'word-abandon': null,
     'accept-gate-tab': null,
@@ -1860,6 +1891,10 @@ function applyBody(ctx: Context): void {
   const ROUTINE_TRACE_SLOTS: ReadonlySet<string> = new Set([
     'push-cell',
     'inline-arm-cancel',
+    // #214 R2：现场闸扣下一发是**常态心跳**（用户每切一次标签页就成立一次），不是故障
+    // ⇒ debug（默认隐藏，Verbose 可见）。不许挪去 warn：那会让「切回来发现没续写」这种
+    // 正常结果刷成一片假告警。反过来也摘不得——摘空后这条闸在观测上等于不存在。
+    'inline-fire-blocked',
     'deferred-repaint',
     // #127：换一条的两条（同上，常态证据走 debug）。
     'llm-form-guard',
@@ -1990,6 +2025,14 @@ function applyBody(ctx: Context): void {
     historySessionId: string | null;
     /** 建议所属会话；与当前会话不符时隐藏 LLM 建议。 */
     suggestionSessionId: string | null;
+    /**
+     * 当前会话的工作目录（#227 续，给设置卡片的「加入当前项目」按钮用）。
+     *
+     * `null` = 该会话没有 cwd（隐掉按钮）；`undefined` = 这一格没说话（保留现值）。
+     * 两个形态必须分开：合成一个会让「宿主换了会话、新会话没 cwd」与「这次推送只谈了
+     * 热度」同形，前者该隐按钮、后者不该动它。
+     */
+    sessionCwd: string | null | undefined;
   } = {
     historyEnabled: true,
     historyCrossSession: false,
@@ -2033,6 +2076,8 @@ function applyBody(ctx: Context): void {
     // 造成任何错误行为（空表 = 不过滤，与「没忽略过」同形），而缓存它要新增一份
     // 冷启动载荷字段，属于另一件事。
     ignored: [],
+    // 初值 undefined = 「还没听说过」；卡片据此在第一次推送前不画按钮。
+    sessionCwd: undefined,
     history: cached.history ?? [],
     historySessionId: cached.historySessionId ?? null,
     suggestionSessionId: cached.suggestionSessionId ?? null,
@@ -2812,6 +2857,32 @@ function applyBody(ctx: Context): void {
   /** armed 策略状态（纯函数状态机的当前值，见 inline-arm-policy.ts）。 */
   let armState: InlineArmState = initialInlineArmState();
   /**
+   * 现场闸（Gitea #214 R2）：**真要发请求的那一刻**问一次「这一发现在该发吗」。
+   *
+   * 两个调用点各有分工，缺一不可：
+   *  - `scheduleInlineTrigger` 的 `setTimeout` 回调 —— 这是硬闸。armed 之后用户切走标签页、
+   *    输入框失焦，计时器照样会到点（后台标签页只是被节流，不是被冻结），这一发必须由
+   *    **此刻**的读数扣下。形态照 `copilot.vim`：到点再读现场，不是起表时看一眼就算。
+   *  - `requestRegen` —— 显式触发走**同一条闸**但带 `explicit: true`，恒放行（VS Code 的
+   *    `triggerKind === Automatic` 才去抖、Zed 明文「显式请求绕过 debounce」）。这一趟不是装饰：
+   *    它让「豁免」成为被执行过的判据，哪天有人把闸收紧到不看 `explicit`，
+   *    `scripts/inline-fire-gate-smoke.mjs` 的 P6/变异 D 当场红。
+   *
+   * 留痕：被拦时**必须**打一行，别静默 return（#39 的教训：判据在跑而留痕被摘空，
+   * 与「根本没这条判据」在观测上完全同形）。通道走 `console.debug`——正常拦截是心跳级
+   * 常态证据，不是故障，故 {@link ROUTINE_TRACE_SLOTS} 收了这一格。字段只放字符数与
+   * 读数，不放草稿正文（与既有留痕同一套隐私口径）。
+   */
+  const inlineFireAllowed = (explicit: boolean, fields: string): boolean => {
+    const verdict = decideInlineSend({ ...inlineSceneNow(), explicit });
+    if (verdict.send) {
+      traceClear('inline-fire-blocked', null);
+      return true;
+    }
+    traceOnce('inline-fire-blocked', verdict.reason, ` ${fields}`);
+    return false;
+  };
+  /**
    * #21 待查项 1 的定位探针：按**来源**统计 render 被调用的次数。
    *
    * 风暴的直接成因已确认是「每个来源都调 render × 每次 render 都重置计时器」，前半句
@@ -2890,6 +2961,12 @@ function applyBody(ctx: Context): void {
       traceOnce('regen-skipped', 'no-session', ` shownChars=${content.text.length} draftChars=${base.draft.length}`);
       return;
     }
+    // #214 R2：显式触发（换一条，默认 `Alt+G`）走**同一条**现场闸，但带豁免位 ⇒ 恒放行。
+    // 这趟不是装饰：它让「显式豁免」成为产物字节里被执行过的判据。哪天有人把闸收紧到
+    // 不看 `explicit`（或把这段挪到 `writeOps` 后面去追平自动支），屏幕上立刻少一次用户
+    // 明要的请求，而 `scripts/inline-fire-gate-smoke.mjs` 的 P6 / 变异 D 当场红。
+    if (!inlineFireAllowed(true,
+      `trigger=explicit shownChars=${content.text.length} draftChars=${base.draft.length}`)) return;
     regenRev += 1;
     traceOnce('regen-requested', 'sent', ` shownChars=${content.text.length} draftChars=${base.draft.length}`);
     traceClear('regen-requested', null);
@@ -2945,6 +3022,8 @@ function applyBody(ctx: Context): void {
 
   const scheduleInlineTrigger = (currentId: string | undefined, ghostKind: InlineArmGhostKind): void => {
     const sessionId = bound === null ? null : currentId ?? null;
+    // 现场两格（#214 R2）：**现调**而不是缓存 —— armed 与到期各读一次，读的是各自那一刻的 DOM。
+    const scene = inlineSceneNow();
     const obs = {
       now: Date.now(),
       draft: bound === null ? '' : bound.input.state.getSnapshot().draft,
@@ -2954,6 +3033,8 @@ function applyBody(ctx: Context): void {
       minChars: settings.inlineMinChars,
       delayMs: settings.inlineDelayMs,
       composing,
+      pageVisible: scene.pageVisible,
+      composerActive: scene.composerActive,
     };
     const outcome = decideInlineArm(armState, obs);
     armState = outcome.state;
@@ -2971,10 +3052,14 @@ function applyBody(ctx: Context): void {
       // 关了」与「没有绑定会话」与「一切正常只是没到阈值」在观测上完全同形。
       // 现在补回一行，走统一的 reason-change 闸门（`lastSkipReason` 那套手写门因此退役，
       // 判定本身没动，只是留痕有了出口）。
-      if (decision.reason === 'disabled' || decision.reason === 'no-session') {
+      if (decision.reason === 'disabled' || decision.reason === 'no-session'
+        || decision.reason === 'page-hidden' || decision.reason === 'composer-inactive') {
+        // #214 R2：`page-hidden` / `composer-inactive` 也进这一支 —— 现场拦下属于
+        // 「用户看不懂的『按了没反应』」唯一的取证面，静默 return 就是重演 #39 的摘空。
         traceOnce('inline-arm-cancel', decision.reason,
           ` draftChars=${obs.draft.length} minChars=${obs.minChars}`
-          + ` bound=${String(bound !== null)} enabled=${String(obs.enabled)}`);
+          + ` bound=${String(bound !== null)} enabled=${String(obs.enabled)}`
+          + ` pageVisible=${String(obs.pageVisible)} composerActive=${String(obs.composerActive)}`);
       } else {
         // `below-min-chars` / `composing` / `already-inline` 旧实现本就静默，继续静默。
         traceClear('inline-arm-cancel', null);
@@ -2986,11 +3071,28 @@ function applyBody(ctx: Context): void {
 
     inlineTriggerTimer = setTimeout(() => {
       inlineTriggerTimer = null;
+      // ⚠️ 这一发被现场闸扣下后**不会自动补发**，这是刻意的：本插件不监听 `visibilitychange`
+      // 也不监听 `focus`，因为那等于给 `render()` 新增一条触发源，而 #21 治的正是「触发源
+      // 太多把停顿计时器永远推倒重来」。用户切回标签页后，下一次 render（打字、宿主推事件、
+      // 会话列表变化）会重新起表 —— 所以这里必须 `settleInlineTimer(armState, null)` 而不是
+      // 记去重键：记了就成了「切出去一次，这份草稿再也问不出续写」。
+      // 判据 `scripts/inline-fire-gate-smoke.mjs` 的 P5（切回来仍可发出）与 render-storm 第 7 节。
       // 到期时再校验一次：草稿可能在 armed 之后被别的路径改掉（改掉会另起一张表，
       // 这张表随之被清掉，所以走到这里通常仍是同一份草稿）。
       const draftNow = bound?.input.state.getSnapshot().draft ?? '';
       if (bound === null || draftNow.trim().length < settings.inlineMinChars) {
         // 没发出去 → 不记去重键，草稿之后的变化仍可重新计时。
+        armState = settleInlineTimer(armState, null);
+        return;
+      }
+      // ── #214 R2 现场闸（硬闸，落点在「要发」这一刻）───────────────────────
+      // 草稿复核管的是「这份草稿还值不值得问」，这一道管的是「这会儿问给谁看」。
+      // 后台标签页的 setTimeout 只是被节流、不会被冻结 ⇒ 走到这里时用户可能早已切走，
+      // 而 armed 时那次读数对此一无所知 —— 所以必须现读。
+      if (!inlineFireAllowed(false,
+        `trigger=automatic draftChars=${draftNow.length} delayMs=${settings.inlineDelayMs}`)) {
+        // 拦下 = 这一发没打出去 ⇒ 同样不记去重键：用户切回来、下一次 render 仍能为
+        // 这份草稿重新计时（记了就等价于「因为切走一次而永久不再问」）。
         armState = settleInlineTimer(armState, null);
         return;
       }
@@ -3323,6 +3425,12 @@ function applyBody(ctx: Context): void {
               ? (typeof hotSource.historySessionId === 'string' ? hotSource.historySessionId : null)
               : settings.historySessionId,
             suggestionSessionId: typeof pushed?.suggestionSessionId === 'string' ? pushed.suggestionSessionId : null,
+            // #227 续：三态解析，**从热格读**（`_push` 里没有这个键）。
+            // 省略 = 「这一格没说话」⇒ 保留现值；显式 null = 该会话没有 cwd ⇒ 记 null；
+            // 字符串 ⇒ 记下来。
+            sessionCwd: hotSource === null || hotSource === undefined || !('sessionCwd' in hotSource)
+              ? settings.sessionCwd
+              : (typeof hotSource.sessionCwd === 'string' ? hotSource.sessionCwd : null),
             // #127：宿主只在 true 时写 ⇒ 缺省即「不在途」。旧宿主不给键也读 false（升级期无害）。
             regenPending: pushed?.regenPending === true,
             // 续写在途：同一套缺省语义（宿主只在 true 时写）。
@@ -3932,6 +4040,12 @@ function applyBody(ctx: Context): void {
                 // 表现为"档位永远文本框，而且连诊断都不显示"）。
                 inject: () => ({
                   scope: formScope, locale, surface: 'detail' as const,
+                  // #227 续：当前会话目录（`_push` 带下来的）。返回 null = 说不出（卡片隐按钮）。
+                  currentSessionCwd: () => {
+                    // 每次被调用都可能是一次渲染；`requestSessionCwd` 内部按会话去重。
+                    requestSessionCwd();
+                    return settings.sessionCwd ?? null;
+                  },
                   modelCatalog: () => officialCatalogReader?.() ?? null,
                   modelCatalogDiag: () => officialCatalogDiag,
                   modelCatalogSubscribe: (listener: () => void) => {
@@ -4016,6 +4130,33 @@ function applyBody(ctx: Context): void {
     ctx.effect(() => disposeFailureNote, 'dsh-suggest-ghost: input overlay failure note');
   }
 
+  /**
+   * #227 续：让宿主把这个会话的目录送下来（应答走既有的 `_push.sessionCwd`）。
+   *
+   * ## 为什么卡片要「问一次」而不是等推送
+   * `sessionCwd` 随 `statePushOf` 播报，而后者只在**有会话活动**时发生（pull / 回合结束）。
+   * 用户常常是在别处打开插件详情页配这一项 —— 那时没有任何会话活动，卡片永远等不到值，
+   * 「加入当前项目」按钮就画不出来（真宿主实测：`hasAddBtn: false`）。
+   *
+   * ## 节流与去重
+   * 卡片每次渲染都会调 `currentSessionCwd()`，不节流就是每个帧一次 settings 写
+   * （`_ops` 会落进 profile 文档）。这里按**会话 id** 去重：问过就不再问，
+   * 直到那个会话换掉。宿主那边没会话时答 `null`，卡片据此隐按钮，不会反复问。
+   */
+  let locateAskedFor: string | null = null;
+  /** `locate` 的 rev 计数（与 `_ops` 其它写入共用通道；宿主不去重，各记各的）。 */
+  let locateRev = 0;
+  const requestSessionCwd = (): void => {
+    const sessionId = currentSessionIdOf(sessions.list.getSnapshot());
+    if (sessionId === undefined || sessionId === locateAskedFor) return;
+    locateAskedFor = sessionId;
+    locateRev += 1;
+    void writeOps(
+      JSON.stringify({ rev: locateRev, ops: [{ op: 'locate', sessionId }] }),
+      'pull',
+    );
+  };
+
   const remoteForCard = remoteOf(ctx);
   if ((ctx as any).slots === undefined || remoteForCard?.settings === undefined) return;
 
@@ -4041,6 +4182,12 @@ function applyBody(ctx: Context): void {
     // 与代次无关，不必改卡片本体。
     inject: () => ({
       scope: cardScope, locale, surface: 'settings' as const,
+      // 同详情页那一处：两个入口必须传同一组能力（否则一个入口有按钮、另一个没有）。
+      currentSessionCwd: () => {
+                    // 每次被调用都可能是一次渲染；`requestSessionCwd` 内部按会话去重。
+                    requestSessionCwd();
+                    return settings.sessionCwd ?? null;
+                  },
       modelCatalog: () => officialCatalogReader?.() ?? null,
       modelCatalogDiag: () => officialCatalogDiag,
       modelCatalogSubscribe: (listener: () => void) => { officialCatalogListener = listener; return () => { if (officialCatalogListener === listener) officialCatalogListener = null; }; },

@@ -126,6 +126,42 @@ export interface LiveSettingsReader {
     revision(): number | undefined;
     /** 累计现读 describe() 的次数（smoke 用它验证热路径成本上界）。 */
     refreshCount(): number;
+    /**
+     * **本次刷新代**里 `describe()` 的原始结果（与 {@link LiveSettingsReader.current}
+     * 共用同一份缓存 ⇒ 同一代只 describe 一次）。
+     *
+     * 存在的理由（Gitea #231 B）：传输载体 `_ops` / `_push` / `_hot` / `_residual`
+     * 的读面（`index.ts` 的 `readChannel`）本来各自 `describe()` 一遍——启动期连续读
+     * 5 次就是 5 次全档遍历（本机 profile 约 26k–34k 字符 / 58 个命名空间）。让它们
+     * 与 `effective()` 共用同一代的结果之后，「一次推送 / 一次事件处理至多一次
+     * describe()」才成为可断言的不变量，而不是靠调用点自律。
+     *
+     * **新鲜性由刷新代保证，不由这个返回值保证**：`invalidate()`（`document-updated`
+     * 事件、以及我们自己写成功之后的标脏）会开新的一代，下一次读先现 describe 再取
+     * 行——所以刚写进 `_ops` 的新载荷不会被上一代的结果吃掉。这正是 #19 与「complete
+     * 永远到不了宿主」那条故障形态的防线：本函数**绝不允许**退化成「宁可能陈旧的
+     * 缓存」。
+     *
+     * 服务未注入 / describe 抛异常时返回 `undefined`（调用方自行回退，见 readChannel）。
+     */
+    describeOnce(): unknown;
+    /**
+     * 我们**自己发起**的一笔 `settings.update`（写传输载体）**成功之后**调用一次。
+     *
+     * 为什么不直接在写成功之后 `invalidate()`：真实内核里 `update → write →
+     * configEditor.edit(回调里 describe())`，那次 describe() 自己就 emit 了
+     * `settings/document-updated`，我们的 handler 随即 `invalidate()` 并回读——写成功
+     * 之后的无条件标脏只会**多开一代**、多付一次全档遍历，却没换来任何新鲜性。
+     *
+     * 但也不能把「内核会 emit」当成我们的保证（那是别人的实现细节）。所以这里置一个
+     * 标记：**下一次读**若发现「这一代还没有现读过」就自己补一次。两种情形都对——
+     * 内核确实 emit 了 ⇒ 那次 emit 触发的重读会顺手撤掉标记，不多花一次；内核没 emit
+     * （另一代 / 另一实现）⇒ 我们**自己**补这一次，写前的旧载荷绝不留到下一次消费。
+     *
+     * 标记打在 `settings.update` **成功之后**（不是发起时）：写在途期间的 describe 可能
+     * 早于落盘，用它来撤标记就等于承认一份写前的值——那样 `_ops` 会读到旧载荷。
+     */
+    noteWrite(): void;
 }
 /**
  * 建一个「boot 默认层 + describe() 实时覆盖值」的读源。

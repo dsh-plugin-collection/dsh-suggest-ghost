@@ -33,6 +33,28 @@
  */
 /** 清空归一化缓存（settings 变更时调用）。 */
 export declare function clearNormalizeCache(): void;
+/**
+ * 归一化缓存的**只读快照**（诊断与冒烟用；不暴露句柄内部）。
+ *
+ * 为什么需要这个出口：缓存是性能面，它的三个不变量（上界 / 淘汰后仍有命中 /
+ * 不提前淘汰）**没有一个能靠函数返回值观察**——`normalizeForMatch` 对同一文本
+ * 命中与否都返回同一个字符串（这正是不变量 3 的要求）。所以冒烟必须能看到
+ * `size`、插入计数与淘汰计数，否则那三条断言只能靠猜。
+ *
+ * `evictions` 是**累计淘汰次数**，`inserts` 是**缓存满之后的累计插入次数**（也就是
+ * 轮换时钟，只在满时才走），`misses` 是**累计未命中次数**（含满之前，与「满没满」无关
+ * ⇒ 冒烟可以用它算命中率，而不会把冷启动的 miss 漏掉）。冒烟用它们判定「满之前不淘汰」
+ * （`evictions === 0`）与「没有一轮内多次淘汰的抖动」。`size` 是硬上界的见证：任何时刻
+ * 都不该大于 `max`。
+ */
+export declare function normalizeCacheStats(): {
+    readonly size: number;
+    readonly max: number;
+    readonly rotateEvery: number;
+    readonly inserts: number;
+    readonly misses: number;
+    readonly evictions: number;
+};
 /** 匹配用归一化（带缓存的那一层；缓存是性能面，不是判据）。 */
 export declare function normalizeForMatch(text: string): string;
 /**

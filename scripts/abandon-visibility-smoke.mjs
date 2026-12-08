@@ -51,6 +51,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { initialSlotEmitGate, OPS_TRACE_PREFIX, stepReasonGate, stepSlotEmit } from '../src/client/inline-arm-policy.ts';
+import './lib/smoke-guard.mjs';
 
 const here = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 const CLIENT_SRC = here('../src/client/index.ts');

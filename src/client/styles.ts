@@ -45,7 +45,20 @@ const COMPONENTS = [
   /* 多行提示词（Gitea #182）。必须排在 `.sgc-input` **之后**：两条选择器特异性相同，
      靠顺序覆盖 padding / min-height。等宽是因为提示词里要看占位符与换行，比例字体下
      `{{builtin}}` 这种连续花括号容易看串行。 */
+  /* ⚠️ `min-height:120px` 是提示词（5 行）的缺省尺寸。目录列表只要 2 行——那个常量会把它
+     撑回 120px，于是 `rows={2}` 白设（真宿主实测的形态：一个 5 行高的空框，用户反馈
+     「这个输入框不太适合」）。下面那条 `.sgc-dirField .sgc-textarea` 覆盖它。 */
   '.sgc-textarea{min-height:120px;padding:8px 12px;line-height:1.6;resize:vertical;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}',
+
+  /* ==================== 目录列表（#227 续） ==================== */
+  /* 只放一两行路径 ⇒ 高度跟着 rows 走，不再被提示词的 120px 抬起来。 */
+  '.sgc-dirField .sgc-textarea{min-height:0}',
+  /* 按钮行：按钮左、路径右（路径用等宽小字、超长省略，点按钮前能看清加的是哪一个）。 */
+  '.sgc-dirActions{display:flex;align-items:center;gap:8px;margin-top:6px}',
+  '.sgc-dirAdd{flex:none;padding:4px 10px;border-radius:6px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-l0);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}',
+  '.sgc-dirAdd:hover:not(:disabled){background:var(--dsw-alias-bg-l1)}',
+  '.sgc-dirAdd:disabled{opacity:.55;cursor:default}',
+  '.sgc-dirHint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}',
 
   /* ==================== 快捷键按钮 ==================== */
   /* 键位表（Gitea #157 续的排版改版）：一行一个动作，左=动作名、中=状态、右=键帽 + ⓘ。

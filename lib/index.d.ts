@@ -43,6 +43,11 @@ export interface PluginConfigValues {
     provider: Volatile<string>;
     model: Volatile<string>;
     llmEnabled: Volatile<boolean>;
+    /**
+     * 不生成建议的项目目录（#227）。空串合法（= 不排除），所以是 `Volatile<string>`
+     * 而不是可选字段——内核投影表单要求它在，缺失就等于设置页少一项。
+     */
+    llmExcludeCwd: Volatile<string>;
     suggestionReasoningEffort: Volatile<string>;
     streamingDelivery: Volatile<boolean>;
     caretGlowEnabled: Volatile<boolean>;
@@ -122,6 +127,25 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     /** LLM 下一条建议开关（默认开）；关闭后每回合不再调用建议模型。 */
     llmEnabled: z<boolean, boolean, "volatile-defined">;
     /**
+     * **不生成建议的项目目录**（Gitea #227，默认空串 = 不排除任何人）。
+     *
+     * 一行一条，按 `session.header.cwd` 的**目录边界**匹配（`/a/app` 不命中 `/a/app2`，
+     * 判据在 `src/audience-scope.ts`，冒烟逐格断言）。命中则跳过**建议 / 停顿续写 / 换一条**
+     * 三条模型路径；历史前缀补全与热度统计照常——它们不花钱。
+     *
+     * 为什么这一项必须是字符串而不是结构化数组：设置表单只投影 `.volatile()` 的标量
+     * （`dsh-settings` 的 `volatileForm()` 递归下探、遇非标量节点整支丢弃），
+     * 数组在设置页上会**整项消失**。多行文本是这条链上唯一能表达列表的形态，
+     * 与 `suggestionPrompt` / `completionPrompt` 同一套路。
+     *
+     * 空串是**合法值**（= 不排除），所以不能写 `min(1)`：那会让「清空回不排除」写不进去，
+     * 与 `dismissKey` / 提示词同一条判据。
+     *
+     * 无人在场还有另一种形态——子代理会话（`header.origin === 'subagent'`）——
+     * 那是结构事实，本插件**无条件跳过**，刻意不给开关（见 `audience-scope.ts` 模块头）。
+     */
+    llmExcludeCwd: z<string, string, "volatile-defined">;
+    /**
      * 「下一条建议」这次辅助调用的推理档位（#35）。
      *
      * **默认空串 = 不传 = 沿用路由自己的默认档位**，不是 `low`。理由实测过：
@@ -180,8 +204,9 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyMinChars: z<number, number, "volatile-defined">;
     /**
      * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
-     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，
-     * flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB。推导写在 `src/hotness.ts` 的常量上方。
+     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈362 B（真档案 2000 条 / 707 KB），
+     * 而存储域每次写都是全量重写 + fsync，flush 时机是回合结束。推导写在 `src/hotness.ts`
+     * 的常量上方（含 #152 之后「只落盘 count>=2」使每回合 I/O 约降 5 倍的说明）。
      */
     hotnessMaxEntries: z<number, number, "volatile-defined">;
     /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */
@@ -405,6 +430,25 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     /** LLM 下一条建议开关（默认开）；关闭后每回合不再调用建议模型。 */
     llmEnabled: z<boolean, boolean, "volatile-defined">;
     /**
+     * **不生成建议的项目目录**（Gitea #227，默认空串 = 不排除任何人）。
+     *
+     * 一行一条，按 `session.header.cwd` 的**目录边界**匹配（`/a/app` 不命中 `/a/app2`，
+     * 判据在 `src/audience-scope.ts`，冒烟逐格断言）。命中则跳过**建议 / 停顿续写 / 换一条**
+     * 三条模型路径；历史前缀补全与热度统计照常——它们不花钱。
+     *
+     * 为什么这一项必须是字符串而不是结构化数组：设置表单只投影 `.volatile()` 的标量
+     * （`dsh-settings` 的 `volatileForm()` 递归下探、遇非标量节点整支丢弃），
+     * 数组在设置页上会**整项消失**。多行文本是这条链上唯一能表达列表的形态，
+     * 与 `suggestionPrompt` / `completionPrompt` 同一套路。
+     *
+     * 空串是**合法值**（= 不排除），所以不能写 `min(1)`：那会让「清空回不排除」写不进去，
+     * 与 `dismissKey` / 提示词同一条判据。
+     *
+     * 无人在场还有另一种形态——子代理会话（`header.origin === 'subagent'`）——
+     * 那是结构事实，本插件**无条件跳过**，刻意不给开关（见 `audience-scope.ts` 模块头）。
+     */
+    llmExcludeCwd: z<string, string, "volatile-defined">;
+    /**
      * 「下一条建议」这次辅助调用的推理档位（#35）。
      *
      * **默认空串 = 不传 = 沿用路由自己的默认档位**，不是 `low`。理由实测过：
@@ -463,8 +507,9 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyMinChars: z<number, number, "volatile-defined">;
     /**
      * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
-     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈230 B，而存储域每次写都是全量重写 + fsync，
-     * flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB。推导写在 `src/hotness.ts` 的常量上方。
+     * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈362 B（真档案 2000 条 / 707 KB），
+     * 而存储域每次写都是全量重写 + fsync，flush 时机是回合结束。推导写在 `src/hotness.ts`
+     * 的常量上方（含 #152 之后「只落盘 count>=2」使每回合 I/O 约降 5 倍的说明）。
      */
     hotnessMaxEntries: z<number, number, "volatile-defined">;
     /** 停顿续写开关（默认开）；草稿非空且历史未命中时，停顿后由 LLM 续写。 */

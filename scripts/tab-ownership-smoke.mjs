@@ -42,6 +42,7 @@ import { nextAcceptChunk } from '../src/client/chunk.ts';
 import { buildFullAccept, buildWordAccept, acceptTarget, readDraftSnapshot } from '../src/client/accept-guard.ts';
 import { decideYieldAction, shouldYieldKey } from '../src/client/yield-key.ts';
 import { stripCommandPrefix } from '../src/client/history.ts';
+import './lib/smoke-guard.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const CLIENT_SRC = readFileSync(new URL('../src/client/index.ts', import.meta.url), 'utf8');
