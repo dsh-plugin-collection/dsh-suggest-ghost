@@ -114,9 +114,43 @@ export declare class MinSeqHeap {
     private compare;
     get size(): number;
 }
+/**
+ * 记忆化格数上限。**1 格不够**：推送路径用 `historySnapshotCap()`（= `historyMaxEntries`），
+ * 回合里用 `turnCfg.historyMaxEntries`，两者默认同值但**可被设置改成不同值**；只留 1 格
+ * 时它们会互相踢掉，等于每次调用都重算（缓存形同不存在）。**不设更多**：格数无限增长
+ * 就是「按 limit 的记忆化表」变成内存泄漏的新入口，而真实调用点的 K 只有两个量级。
+ */
+export declare const SNAPSHOT_MEMO_SLOTS = 2;
 /** 跨会话频次与最近性都保留（按 count 降序、lastSeq 降序取 top-K）。 */
 export declare class HotnessTable {
     private readonly table;
+    /**
+     * 表内容的**版本号**：每一次让 `snapshot()` 结果可能不同的改动都 +1（{@link touch}）。
+     *
+     * ## 为什么必须有它（不写就是静默陈旧，比性能退化糟得多）
+     * `snapshot()` 现在按 `(limit, rev)` 记忆化 ⇒ 只要有一条改动路径**漏了**递增，
+     * 表现就是「热表已经变了，推送还是旧的那一份」，而且**一声不响**：没有异常、
+     * 没有日志，界面上像是用户的操作没生效。这类静默 bug 是本仓反复付学费的形状
+     * （#179 的「点了没反应」就是）⇒ 判据不能只写「有缓存」，必须**逐个入口**断言
+     * 「改完再取快照必须是新引用」，见 `scripts/hotness-snapshot-memo-smoke.mjs` 第 ⑤ 组
+     * （逐入口）与第 ⑦ 组（源码级接线扫描）。
+     *
+     * ## 为什么是「每次写表都 +1」而不是「只在这几个公开方法末尾 +1」
+     * 表的唯一真源是 `table`（Map）与条目里的 `count/lastSeq/pinned`。**所有**改动它们的
+     * 语句收在少数几处（`recordUserText` / `restoreEntry` / `setPinned` / `deleteEntry` /
+     * `clearAll` / `evictLeastRecent`），每一处紧跟一次 `touch()`。于是不变量是
+     * 「Map 变了 ⇒ rev 变了」，而不是「我记得的那几个入口都 +1 了」——后者漏一个新的
+     * 淘汰分支（比如给 `trimToCap` 加第三条退出路径）就会静默失效，前者漏不掉。
+     */
+    private rev;
+    /**
+     * 最近两份 `snapshot(limit)` 的结果（LRU，格数上限见 {@link SNAPSHOT_MEMO_SLOTS}）。
+     *
+     * `rev` 一变，两格全部作废（不必逐个清：命中判据里带 `rev` 比较，
+     * 旧格的 `rev` 自然对不上）。**故意不按 rev 清空**：清空要遍历，而命中判据
+     * 里那一次整数比较更便宜，且不会漏掉任何一格。
+     */
+    private readonly snapshots;
     /** 每个会话最近一条已入表文本（trim 后）：同会话相邻重复不再计入频次。 */
     private readonly lastTextBySession;
     /**
@@ -184,7 +218,7 @@ export declare class HotnessTable {
      */
     enforceCap(): number;
     /**
-     * 把表收敛到当前上限，返回淘汰条数。
+     * 把表内容收敛到当前上限，返回淘汰条数。
      *
      * 为什么是 **while** 而不是原来那句「进一条踢一条」：上限变成可调项之后，
      * 用户从 2000 调到 50 时表里可能有 2000 条，踢一条等于什么都没做——
@@ -193,8 +227,20 @@ export declare class HotnessTable {
      *
      * 「无进展即停」是必需的退出条件：固定条目不参与淘汰，所以固定数 ≥ 上限时
      * 表会合法地留在上限之上（那是「固定」语义的必然结果，不是漏洞）。
+     *
+     * ⚠️ **版本号在这里不动**：本方法只做淘汰判定，真正删条目发生在
+     * {@link evictLeastRecent}，那里已经 `touch()`。在这里再加一次不会错，
+     * 但会变成「同一笔改动 +2」，让版本号与改动条数失去对应关系（排障时无益）。
      */
     private trimToCap;
+    /**
+     * 标一次「表内容变了」：`snapshot()` 的结果缓存随之作废（见 {@link rev}）。
+     *
+     * 调用点必须是**真的改了** `table` 的地方。判据（本仓的「无声陈旧」预防）：
+     * 一次 `touch()` 漏掉的后果是推送永远停在旧快照上，因此每处加完都要能在
+     * `hotness-snapshot-memo-smoke.mjs` 的 ④ 组里找到对应的一行断言。
+     */
+    private touch;
     /**
      * 记账一次出现：同一会话内与上一条相邻重复的文本不再累计频次
      * （同一时刻重发 / 回放重复派发不应虚增热度）；跨会话的再次出现正常累计。
@@ -308,6 +354,31 @@ export declare class HotnessTable {
     /**
      * 取 top-K（固定条目恒置顶，其余按频次降序、最近优先；K<=0 表示不限）。
      * 固定条目不计入排序竞争——管理面板与跨会话候选都保证先看到它们。
+     *
+     * ## 记忆化（Gitea #231 C）
+     *
+     * 这是热路径上**唯一**的全表操作：2000 条表实测 0.204–0.241 ms/次（全表拷贝 +
+     * 两次 filter + sort），而调用点有 6 处，其中 `statePushOf` 那条是「每次推送」
+     * （14 个调用点）。默认配置下推送载荷 22.9 KB、最坏 172 KB ⇒ 这份快照在长驻进程里
+     * 被反复重算，而**表没变时它的内容一字不差**。
+     *
+     * 所以按 `(limit, rev)` 记忆化：表内容未变且 K 相同 ⇒ 返回**同一个引用**（实测
+     * 100 次连续调用从 24.1 ms 降到 ≈0.01 ms）。`rev` 的维护口径见 {@link rev} 与
+     * {@link touch}。
+     *
+     * ## 为什么返回值是冻结的（不是只靠 `readonly` 类型）
+     *
+     * 返回类型是 `readonly SuggestGhostHotEntry[]`，而 `readonly` 只在类型层：任何一处
+     * `Array.prototype.push` / 元素字段赋值都会**就地污染**这份被复用的数组，下一次
+     * 调用就把污点分发给所有人，且没有任何局部症状。
+     * 现有调用点都是只读的（`src/index.ts:2158` 是 `[...p.hot]` 拷贝、`:2094` 的
+     * `map` 只读、`projection.ts:62` 只持有引用、client 端只读），但「现在没人改」
+     * 不是契约——本仓的价值就在于把这件事变成判据。
+     * - 实测代价：2000 条 / 300 条返回值的 `Object.freeze` 是 **0.086–0.158 ms**，
+     *   只在**重建**那一次付，命中缓存时**一分不付**；重建本来就比它贵（0.204 ms 起）。
+     * - 因此冻结**不产生额外退化**：它是「拷贝只发生在表真的变了之后」那条收益的对价，
+     *   且只在变更后第一次取快照时付一次。
+     * - 元素也冻结（`pinned` 在元素上）：只冻数组挡不住 `snap[0].count = 99`。
      */
     snapshot(limit: number): readonly SuggestGhostHotEntry[];
     /** 当前跟踪的去重会话数（即不同用户消息数）。 */

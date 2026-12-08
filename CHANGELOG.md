@@ -4,6 +4,90 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 性能
+
+- **热表 `snapshot()` 按版本记忆化，同版本返回同一引用**（Gitea #231 C）。`snapshot(limit)`
+  每次都做全表拷贝 + 两次 filter + sort：2000 条表实测 **0.204–0.241 ms/次**，而调用点有 6
+  处，其中 `statePushOf` 那条是「每次推送」。加了内容版本号 `rev`（**每个改表语句后面紧跟
+  一次 `touch()`**，不变量是「Map 变了 ⇒ rev 变了」，而不是「我记得的那几个入口都 +1」），
+  按 `(limit, rev)` 记忆化、最多 2 格（推送 K 与回合 K 各一格）。
+  读数（2000 条、连续 100 次同版本 `snapshot(300)`）：**0.2414 ms/次 → 0.0002 ms/次**
+  （≈1600×，另一次测量口径下 767×）；miss 路径 0.1504 ms/次（`Object.freeze` 的对价，
+  每次真实变更只付一次）。返回值冻结数组与元素 —— 复用引用之后一次 `.push()` 就会污染
+  所有人的快照，`readonly` 只在类型层管不住。
+  判据 `scripts/hotness-snapshot-memo-smoke.mjs`（第 ④ 组逐入口表驱动、第 ⑤ 组源码级接线
+  扫描：逐处抽掉 `touch()` 必须报红，一次抽光只能证明总数会少）。
+
+- **传输载体读面按刷新代合并为一次 `describe()`**（Gitea #231 B）。`readChannel()` 为取一个字
+  符串字段，每次调用都把整个 profile `describe()` 一遍（本机 26k–34k 字符、58 个命名空间），
+  而启动期 `readPush`/`readResidual`/`readHot`/`readOps` 连着读四次、`document-updated` 处理里
+  还要读两三次。改成取 `liveSettings.describeOnce()`，与 `effective()` 共用同一刷新代的结果。
+  实测（内存 settings 服务，数的是宿主真正付掉的次数）：**启动突发 6 → 1**；一次 pull 事件
+  **4 → 3**、一次 locate 事件 **3 → 2**（均等于刷新代数，无额外多付）。
+  ⚠️ 新鲜性靠刷新代而不是这个缓存：`invalidate()`（`document-updated` 事件里、以及我们自己
+  `settings.update` 成功之后）开新一代，下一次读先现 `describe` 再取行；`describeOnce()` 返回
+  `undefined` 时 `readChannel` **自己兜底再 describe 一次** —— 这条路径宁可多花一次遍历，也不
+  返回可能陈旧的行（历史故障形态：陈旧 `_ops` ⇒ complete 永远到不了宿主）。
+  判据 `scripts/describe-once-smoke.mjs`。
+
+- **冒烟链的长定时器不再占住事件循环**（Gitea #231 A）。`lib/client.js` 里生成中指示排了一个
+  `setTimeout(..., PENDING_DEADLINE_MS + 50)`（60s+50ms）——它本身是**产品语义**（指示的硬上限，
+  值未改动），但离线驱动没人 await 它，判据早就跑完了，事件循环还被按着。
+  读数：`tab-ownership-smoke` **62.8s → 5.0s**（判据 3s 就跑完，~59s 是纯空转）；全链
+  `test:smoke` **160.8s → 106s**（三次 102.6 / 103.3 / 108.4）。
+  ⚠️ **只对 `ms >= 5000` 的定时器 unref**：短定时器是判据正在取的样（`sleep(40)`、inline trigger
+  的 60/300/900ms），抽走它们在**判据没跑完时就把事件循环抽空** —— 实测全 unref 后
+  `tab-ownership` 在 **0.12s 以「绿」退出**，一行判据都没打印。那比慢 60s 危险得多。
+
+### 修复
+
+- **「跑完了没有」从「看耗时」变成可执行判据**（Gitea #231 A）。上面那条 unref 的副作用是
+  「进程退了」不再等价于「判据跑完了」，所以配了一道守卫 `scripts/lib/smoke-guard.mjs`：
+  以 0 退出时，若最后一屏里没有收尾语（汇总/判定/全绿/passed…）就判红。
+  口径是标定出来的，不是拍的：回溯窗口排除产品 trace 行（`[dsh-suggest-ghost][ops-trace]`
+  在汇总之后还会打），并区分**缩进的逐条断言**与**落款**（`✓ 载荷不是对象时…` 与收尾语
+  长得一样，光靠正则会把「跑到第 3 条就死于 unref」判成绿）。另配**空转闸**：打印完到退出
+  超过 5s 即红（改前 59.6s、改后毫秒级，两侧差一个数量级）。
+  ⚠️ 收尾闸**不是全链无条件挂载**：标定 85 段后发现 **20+ 段的成功路径本来就不打印汇总**
+  （`frame-monotonic` / `overlay-growth` / `trace-gate` 那一族以 `process.exit(failed===0?0:1)`
+  收尾）。无条件上会 10+ 段假红 ⇒ 改成按「本进程建过 ≥5000ms 定时器」挂载，只对真正制造了
+  空转风险的进程多这条义务。
+  自证 `scripts/smoke-guard-selftest.mjs`（5 条，读真子进程退出码，含「把守卫关掉跑同一夹具
+  必须是绿的」这条断点对照）。
+
+- **`document-updated` 之外的两处同义实现合一，能力探测收口**（Gitea #231 F）。新建
+  `src/kernel-compat.ts`（**零运行时依赖**，因为 `live-settings.ts` 被冒烟以 TS 源码直载，
+  strip-only 不做 `.js → .ts` 回退）：`canRegisterSettingsNamespace`（0.1.2/0.1.5 老
+  SettingsRegistry vs 0.1.7+ SettingsForms）、`namespaceRowsOf`（数组 / `{namespaces}` / Map
+  三形状，原先在 `index.ts` 里有两份同义实现）、`projectionRegisterMode`（≤0.2.1-rc.5 同步
+  disposer vs 0.2.2-alpha.2 可调用 thenable，**只分类不分支**）。
+  与 `scripts/cross-kernel/generations.mjs` 建立机械联系：`KERNEL_COMPAT_PROBES` 逐代次一格，
+  闸 `scripts/kernel-compat-shape-smoke.mjs` 断言「格集与代次表逐项相等 / 每个导出都登记 /
+  `measured` 的格必须带 `文件:行` 坐标」，缺一格即红（8 条注入自证全部变红，含「把实测坐标
+  概括成『某版本』」那条）。
+  **明确没搬的**（模块头逐条登记了理由，免得下一个人重搬）：`resolveModelInfo ?? resolveModel`
+  （实测每代都走真名，且被 `model-catalog-smoke` 3c 按文本钉在调用点，搬走会当场打红）、
+  `stream-service` 的动态 import（FINDINGS §14.1「不是代次问题」）、`describe` 存在性检查
+  （普通 null 守卫）。
+  ⚠️ `index.ts` 用 `ns ?? name`、`live-settings.ts` 只认 `ns`：这是**既有**口径差异（前者兼容
+  0.1.x 老行形状），闸把它钉成**双向**断言，谁顺手抹平就红。
+
+- **链级注入真的生效变成判据**（Gitea #231 A，解冲突时踩出来的）。`test:smoke` 链头用
+  `export NODE_OPTIONS="…--import=$PWD/…"` 给每个 `node` 子进程预加载守卫。第一次写成**单引号**
+  ⇒ `$PWD` 是字面量 ⇒ 链上**每一个**子进程 `ERR_MODULE_NOT_FOUND` 退出 1。而守卫自证当时是绿的，
+  因为它自己拼了绝对路径，**绕过了坏注入**。新增 `scripts/chain-inject-smoke.mjs` 5 条（双引号
+  形状、真跑链头读子进程环境、`import()` 真能解析、无未展开字面量、全局标记已置位），单引号下
+  5 条全红、双引号下全绿。合分支时同一个坑以另一种形态复发（解冲突用 `JSON.stringify` 整段包装，
+  把 `"` 转义成 `\"`），这条闸当场抓到并指名到路径。
+
+- **批量插 import 把 `ghost-frame-e2e.mjs` 插进多行 `import {` 里**（Gitea #231 A，自证过程带出）。
+  它属于 `test:e2e`，于是 **smoke 链全绿而它 SyntaxError 退出 1**。已修，并新增
+  `scripts/script-syntax-smoke.mjs` 用 esbuild 批量解析 `scripts/**.mjs`，同类形态不再靠人眼。
+
+- **守卫的判红会被脚本自己的 `exit` 监听盖掉**（Gitea #231 A，自证过程带出）。守卫原版把 `exit`
+  处理器注册得最早，脚本随后注册的 `exit` 会把 `exitCode` 改回 0 ⇒ 判红静默失效。改成包一层
+  `process.on`：脚本每注册一个 `exit` 监听，就把守卫摘掉重挂到最后。
+
 ### 修复
 
 - **重启后热表被一份会话一次性清空**（Gitea #152）。淘汰堆的比较键是 `(seq, count)` ——
