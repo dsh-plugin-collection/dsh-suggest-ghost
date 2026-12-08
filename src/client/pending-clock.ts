@@ -116,9 +116,20 @@ export function tickPending(state: PendingState, input: PendingTick): PendingTic
  *
  * @param local - 本地在途状态。
  * @param hostPending - 宿主载荷里的 `completionPending`。
+ * @param hostSkipped - 宿主是否**明确说了这一发被挡下**（Gitea #214 R4 的冷却）。
+ *   缺省 `false`，保持旧语义。
  * @returns 是否要让本地状态跟随宿主熄灭。
  */
-export function shouldFollowHostFalse(local: PendingState, hostPending: boolean): boolean {
+export function shouldFollowHostFalse(
+  local: PendingState,
+  hostPending: boolean,
+  hostSkipped = false,
+): boolean {
   if (hostPending) return false;
+  // 冷却挡下时宿主**从未发起**这次生成 ⇒ 不存在「陈旧回声」那种风险：
+  // 载荷里的熄灭不是上一个请求的尾巴，而是对**这一次**的答复。所以可以越过
+  // 「本地有在途就不采信」这条——否则那盏乐观点亮的灯要一直亮到自己的 60s 兜底，
+  // 用户看到的是一盏永远不会有结果的灯。
+  if (hostSkipped) return true;
   return local === null;
 }

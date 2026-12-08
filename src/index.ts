@@ -72,6 +72,20 @@ import { sanitizeCompletion } from './inline.js';
 import { createLiveSettings, pickNamespaceRow } from './live-settings.js';
 import { HOT_TABLE_MAX_ENTRIES, HOT_TABLE_MAX_ENTRIES_LIMIT, HOT_TABLE_MIN_ENTRIES } from './hotness.js';
 import { completionFailureSummary, isCompletionFailureVisible } from './completion-gate.js';
+// #214 R4：网络失败冷却的判据本体（纯模块，冒烟穷尽）与传输层类别判据。
+// 这两个 import 刻意**不**从 `./client/**` 引任何东西——宿主引客户端面等于把浏览器面
+// 拽进 node 侧，`src/network-failure.ts` 头部写了这份副本存在的理由与收口路径。
+import {
+  backoffSkipTrace,
+  backoffBypassTrace,
+  createBackoffState,
+  decideBackoff,
+  isBackoffIdle,
+  noteFailure,
+  noteSuccess,
+} from './completion-backoff.js';
+import type { BackoffState } from './completion-backoff.js';
+import { isNetworkFailureText } from './network-failure.js';
 import { parseHotnessOps, setupHotnessPersistence } from './hotness-store.js';
 import type { ParsedOpsResult } from './hotness-store.js';
 import { applySuggestGhostProjection, initSuggestGhostProjection, suggestGhostSchema } from './projection.js';
@@ -1731,6 +1745,19 @@ export function apply(ctx: Context, config: GenerateConfig): void {
   /** 在途续写生成：sessionId → AbortController（单飞：同会话只保留最新一次）。 */
   const completionPending = new Map<string, AbortController>();
   /**
+   * 每次「被冷却挡下」的累计序号（sessionId → 第 N 次），Gitea #214 R4 的收口侧。
+   *
+   * ## 为什么必须是个**递增序号**而不是一个布尔
+   * 布尔（甚至「每次挡下都写一次同样的 true」）都不够：载荷判重认的是**内容**。
+   * 实测形态比预想更糟——挡下那一次的推送与**上一次失败收口**的推送内容完全相同
+   * （建议格没变、续写格没变、`error` 还粘着、在途位都是无），所以**连第一次**都会被
+   * 判重吃掉，客户端那盏乐观点亮的灯从头到尾没人熄灭。变异实测：把序号从指纹里
+   * 摘掉 ⇒ ⑪ 组红的第一句就是「第一次挡下没写 `_push`」。
+   * 递增序号让每一发挡下都有自己的指纹，代价是每次挡下多一次 `_push` 写入
+   * （比一次模型调用便宜三个数量级，且被冷却本身限速）。
+   */
+  const completionSkipSeq = new Map<string, number>();
+  /**
    * 在途生成**对着哪份草稿**（sessionId → 发起时的 draft）。抢占判据的前半（见
    * `decideInflightPreemption`）要知道旧草稿才能识别「只是追加」。生命周期与
    * `completionPending` 配对：set 在发起处、读只在「槽里有活 controller」时——
@@ -1738,6 +1765,30 @@ export function apply(ctx: Context, config: GenerateConfig): void {
    * 每会话至多一条字符串（有界，不构成泄漏面）。
    */
   const completionInflightDraft = new Map<string, string>();
+
+  /**
+   * 每会话的网络失败冷却状态（Gitea #214 R4）。判据本体在 `src/completion-backoff.ts`。
+   *
+   * **键只有会话**，与 `completionCache` / `auxFailure` 同一张生命周期：状态是两个数字，
+   * 每会话至多一条，不构成泄漏面（同 `completionInflightDraft` 的口径）。
+   *
+   * 为什么必须由宿主持有而不是纯模块内部的 Map：纯模块要能被冒烟逐格断言，
+   * 内部藏状态就得再开一个 reset 出口给测试用，那是把生产路径和测试路径分开写——
+   * 本仓那条「测试能过而生产没跑」的病正是这么来的。
+   */
+  const completionBackoff = new Map<string, BackoffState>();
+  const backoffStateOf = (sessionId: string): BackoffState => completionBackoff.get(sessionId) ?? createBackoffState();
+  /**
+   * 写回一条状态，**干净的就直接从表里删掉**。
+   *
+   * 不这么做的话，这张表会随「曾经失败过的会话数」单调增长——而一条 `0 / 0` 的状态
+   * 没有任何信息量（`backoffStateOf` 取不到时给的就是它）。判净口径走纯模块的
+   * `isBackoffIdle`，不在这里重写一遍（两处判净条件分叉的形态：清过零却仍被当成在冷却）。
+   */
+  const backoffSet = (sessionId: string, state: BackoffState): void => {
+    if (isBackoffIdle(state)) completionBackoff.delete(sessionId);
+    else completionBackoff.set(sessionId, state);
+  };
 
   const cacheCompletion = (sessionId: string, draft: string, text: string): void => {
     completionCache.delete(sessionId);
@@ -1766,7 +1817,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
    * 能在 node 里逐条断言——历史上的事故恰恰是这些判定散落在 async 闭包里，
    * 离线测不到，于是五个静默 `return` 一起把故障藏了整场。
    */
-  const handleComplete = (sessionId: string, draft: string): void => {
+  const handleComplete = (sessionId: string, draft: string, explicit = false): void => {
     // 卸载之后**不接**新的续写请求（Gitea #219）：这一行下面就是
     // `ctx.sessions.get`，而 `_ops` 消费、pull 应答等入口都可能在卸载之后被一次
     // 迟到的事件驱动进来。留痕走 console 通道。
@@ -1844,6 +1895,33 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       });
       return;
     }
+    // —— 网络失败冷却（Gitea #214 R4）————————————————───────────────
+    // 放在**缓存短路之后、抢占之前**，两个位置都是判据：
+    //  - 之后：命中缓存不花任何网络往返，冷却没理由挡它（挡了就把「唯一还能给的幽灵」
+    //    也一起吞了，用户看到的是「彻底不出」而不是「省了一次请求」）；
+    //  - 之前：冷却中**不许**再 abort 在途那一份。在途那份若还活着，它跑完会照常
+    //    走 `noteSuccess` 解除冷却；在这里顺手掐掉它，等于自己把自己的出路堵住。
+    // 判据本体在 `src/completion-backoff.ts`（纯函数，冒烟穷尽）；这里只有取表 + 落留痕。
+    const backoffDecision = decideBackoff(backoffStateOf(sessionId), { now: Date.now(), explicit });
+    if (!backoffDecision.fire) {
+      // 必须留痕（#17 教训：本模块的全部作用就是「什么都不做」，没这一行
+      // 「被冷却挡了」与「客户端根本没发 complete」在日志里完全同形）。
+      // 级别 debug：窗口内每次停顿都命中，属高频心跳，默认门槛不该为它出声。
+      traceFault('completion-backoff', backoffSkipTrace(sessionId, draftChars, backoffDecision), 20, 'debug');
+      // 客户端在发出 complete 的那一刻就乐观点亮了「生成中」，而这一发**从未发起**：
+      // 不告诉它，那盏灯要一直亮到自己的 60s 兜底 —— 冷却省下了 token，却让用户
+      // 看到一盏永远不会有结果的灯。序号递增（见 completionSkipSeq）保证每一次挡下
+      // 都能真的写出去，不被载荷判重吃掉。
+      const skipSeq = (completionSkipSeq.get(sessionId) ?? 0) + 1;
+      completionSkipSeq.set(sessionId, skipSeq);
+      pushToClient({ ...statePushOf(sessionId), completionSkipSeq: skipSeq });
+      return;
+    }
+    if (backoffDecision.bypassed) {
+      // 豁免走没走，现场必须分得开：`fire: true` 本身说不出「压根没冷却」与
+      // 「在窗口里被人工放行」的差别（同 #17 那一族的另一半）。
+      traceFault('completion-backoff-bypass', backoffBypassTrace(sessionId, draftChars, backoffDecision), 20, 'debug');
+    }
     // 单飞（**前缀豁免版**，2026-10-22「幽灵永不出」的修复）：
     // 旧行为是无条件 abort——生成一次实测 5~10s，而 `inlineDelayMs=100` 下连打时每
     // 1~3 个字符就来一条新 complete ⇒ 在途生成永远在出结果前被中止，live 现场
@@ -1911,6 +1989,29 @@ export function apply(ctx: Context, config: GenerateConfig): void {
           else if (info.reason === 'deliver') auxFailure.delete(sessionId);
           // `superseded` / `aborted` 既不是新失败也不是成功 ⇒ 摘要原样留着，别把它当解除。
           pushToClient(statePushOf(sessionId));
+          // —— 冷却计数（#214 R4）。放在**推送之后**：这一支对用户唯一的效果就是上面那次推送，
+          // 而 `statePushOf` 不认识冷却表（冷却不改进程指示、不改载荷），先推后记不改变任何字节；
+          // 反过来把它插在推送之前，会让 `pending-indicator-smoke` 那条「onSettle 必须接到
+          // pushToClient(statePushOf(sessionId))」的**结构守卫**按字符窗口扫不到（那条是熄灯
+          // 与在途位同生共死的钉子，动它的代价比让位给它高）。
+          //
+          // 三个条件与上面那两行**口径不同**，不能合并：
+          //  - `deliver` ⇒ 成功清零：这一发真的走完了往返（连被净化链丢掉的也算——
+          //    出口通了是事实，产出合不合格是另一件事）；
+          //  - `failed` ⇒ **只有传输层报文**计数（判据在 `src/network-failure.ts`，与客户端
+          //    分桶同源那一份）。模型 400 / 配置错原样返回：既不熔也不清；
+          //  - `timeout` ⇒ 不计入也不清零：那是本插件自己判的死线，没有出口给的报文，
+          //    把「模型慢」当「连不上」熔 30 秒会造出一个更难查的假故障（实测一次合法生成
+          //    就要 19~28s）。已知边界，要改它得先给超时找到出口侧证据。
+          // `superseded` / `aborted` 同样不动状态：用户已经在打下一句，这两条是常态噪声。
+          if (info.reason === 'deliver') backoffSet(sessionId, noteSuccess(backoffStateOf(sessionId)));
+          else if (info.reason === 'failed') {
+            backoffSet(sessionId, noteFailure(
+              backoffStateOf(sessionId),
+              isNetworkFailureText(info.errorText) ? 'network' : 'other',
+              Date.now(),
+            ));
+          }
         },
         deliver: ({ value, elapsedMs }) => {
           // 增量画像（#39）。既有前缀与既有键**一个字不动**（package.json 的
@@ -2026,6 +2127,8 @@ export function apply(ctx: Context, config: GenerateConfig): void {
      * 滚动升级期间只是没有指示，不会误亮。
      */
     readonly completionPending?: boolean;
+    /** 本会话累计「被冷却挡下」的次数（见 `completionSkipSeq`）。**进指纹**，理由见那里。 */
+    readonly completionSkipSeq?: number;
     /**
      * 指示样式的**实时值**（两个独立开关）。
      *
@@ -2069,6 +2172,8 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     readonly error?: string;
     /** 续写在途（见 `ClientPush.completionPending`）。**进指纹**。 */
     readonly completionPending?: boolean;
+    /** 冷却挡下次数（见 `ClientPush.completionSkipSeq`）。**进指纹**，理由见那里。 */
+    readonly completionSkipSeq?: number;
     /**
      * 指示样式开关的实时值（见 `ClientPush.caretGlow`）。
      *
@@ -2118,7 +2223,9 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     // `cells=both`（payload-split-smoke 的 ②/⑤ 两组就是这么红的）。
     // 代价是：改开关要等下一次真正的建议/热度变化才播报出去——与 `error` 键同性质。
     const pendingKey = o.completionPending === true ? 'P' : '∅';
-    return `${sug}<CPL>${completionKey}<ERR>${o.error ?? ''}<PND>${pendingKey}`;
+    // 冷却挡下的序号必须进指纹，否则第二次挡下会被判重、客户端收不到熄灭信号。
+    const skipKey = o.completionSkipSeq === undefined ? '∅' : `S${o.completionSkipSeq}`;
+    return `${sug}<CPL>${completionKey}<ERR>${o.error ?? ''}<PND>${pendingKey}<SKP>${skipKey}`;
   };
 
   const hotSigOf = (o: HotSig): string => {
@@ -2176,6 +2283,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
     // 生成中指示：三个键都必须**随载荷现算**。前两个只在 true 时写（事件语义），
     // 后两个恒写（配置语义：省略会让"关掉"与"没说过"同形）。
     ...(p.completionPending === true ? { completionPending: true } : {}),
+    ...(p.completionSkipSeq !== undefined ? { completionSkipSeq: p.completionSkipSeq } : {}),
     caretGlow: p.caretGlow === true,
     boxGlow: p.boxGlow === true,
     // #227 续：当前会话目录。省略 = 「这一格没说话」；显式 null = 该会话没有 cwd。
@@ -3428,7 +3536,12 @@ export function apply(ctx: Context, config: GenerateConfig): void {
         handleRegen(op.sessionId, op.basisRev, op.shownHash);
       } else if (op.op === 'complete') {
         // 草稿只打长度不打正文：留痕要能对上号，但不能把用户输入抄进 tee 日志。
-        traceOps(`ops consumed: complete session=${op.sessionId} draftChars=${op.draft.length}`);
+        // `explicit=1` **只在手动那一发上追加**（#214 R4）：既有行的键序一字不动
+        // （`sandbox.greps` 与 `scripts/dev-sandbox.mjs` 靠 `ops consumed: complete` 抓行），
+        // 新键一律行尾追加。这一行也是客户端那一行改动的**唯一落地读数**——
+        // 没有它，「客户端发了 explicit」与「宿主读到了 explicit」在日志里同形。
+        traceOps(`ops consumed: complete session=${op.sessionId} draftChars=${op.draft.length}`
+          + (op.explicit === true ? ' explicit=1' : ''));
         // **首字符到达即让路**（#63 / task-19，pull 让路的推广）。
         //
         // 为什么是 `complete`：宿主**看不见按键**（会话事件面只有 session/event 那些，
@@ -3459,7 +3572,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
           hotInputYields += 1;
           traceOps(`hot push yielded on input session=${op.sessionId} draftChars=${op.draft.length} yields=${hotInputYields}`);
         }
-        handleComplete(op.sessionId, op.draft);
+        handleComplete(op.sessionId, op.draft, op.explicit === true);
       }
     }
     const changed = persistence.applyOps(ops);

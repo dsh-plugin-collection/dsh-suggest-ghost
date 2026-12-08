@@ -146,6 +146,62 @@ assert.deepEqual(
   }
 }
 
+// —— 3b. **可选键**同样要钉（#214 R4 加 `complete.explicit` 时补的牙）——————————
+//
+// 上面那一段只查必填字段：`if (field.optional) continue`。所以「TS 加了可选键、
+// schema 忘了登记」这条**恰好是全绿**的——而它比必填那条更阴，因为症状不是整批拒绝，
+// 而是 zod 的 `z.object` **静默剥键**：载荷过解析、op 被消费、留痕照打，只是那一个键
+// 永远不存在。实测（本单加的断言当场跑过）：
+//   `parseHotnessOps('{"rev":1,"ops":[{"op":"complete","sessionId":"s","draft":"abcd","explicit":true}]}')`
+//   在 schema 未登记 `explicit` 时返回 `{"op":"complete","sessionId":"s","draft":"abcd"}`
+//   ——`rejected` 是 undefined，什么都没报错。
+// 于是「显式触发豁免」会变成**死代码**：客户端发了，宿主读不到，日志里一切正常。
+// 这是 #17 那一族（两份互不约束的真相）里唯一「看起来最像成功」的那个形状。
+//
+// 三个方向都钉，缺一会漏：
+//  - **键集合相等**（不只是必填 ⊆）：schema 少登记 ⇒ 红；schema 多出一个 TS 没声明的键
+//    （死键）⇒ 也红；
+//  - **必填性一致**：把 TS 的可选键在 schema 里写成必填（或反之）⇒ 红。这一条管的是
+//    「旧客户端不发这个键 ⇒ 整批被拒」那种升级即坏的形状；
+//  - **值穿过解析存活**（行为判据，最关键）：把**每个键都填上**造一条完整载荷，过真
+//    `parseHotnessOps`，断言输出对象与输入逐个键相等。前两条比的是声明，这一条比的是
+//    实际行为——zod 换版本、改成 `strict()`、把 `.optional()` 写成 `.default()` 之类
+//    「声明看着对、值却走样」的漂移只有它能接住。
+{
+  const schemaByOp = new Map(hotnessSchemaVariants().map((v) => [v.op, v]));
+  for (const member of variants) {
+    const arm = schemaByOp.get(member.op);
+    const tsKeys = member.fields.map((f) => f.name).sort();
+    const schemaKeys = [...arm.required, ...arm.optional].sort();
+    assert.deepEqual(
+      schemaKeys,
+      tsKeys,
+      `"${member.op}" 的载荷键两侧不等：TS 声明 [${tsKeys}] vs schema 登记 [${schemaKeys}]。`
+      + ' 少一边 = zod 把那个键静默剥掉（`rejected` 仍是 undefined，日志一切正常）',
+    );
+    for (const field of member.fields) {
+      const optionalInSchema = arm.optional.includes(field.name);
+      assert.equal(
+        optionalInSchema,
+        field.optional,
+        `"${member.op}".${field.name} 的必填性两侧不一致（TS ${field.optional ? '可选' : '必填'}`
+        + ` / schema ${optionalInSchema ? '可选' : '必填'}）：把可选写成必填会让不发这个键的旧客户端整批被拒`,
+      );
+    }
+    // 行为：全键载荷过真解析，值必须逐个存活。
+    const full = { op: member.op };
+    for (const field of member.fields) full[field.name] = sampleValueFor(field);
+    const parsed = parseHotnessOps(JSON.stringify({ rev: 1, ops: [full] }));
+    assert.equal(parsed.rejected, undefined, `"${member.op}" 的全键载荷被拒：${parsed.rejected?.summary ?? ''}`);
+    assert.equal(parsed.ops.length, 1, `"${member.op}" 的全键载荷没被放行`);
+    assert.deepEqual(
+      parsed.ops[0],
+      full,
+      `"${member.op}" 的键在解析后丢失或变形 ⇒ 声明齐了但值走样（剥键 / 默认值 / strict 形状变化）`,
+    );
+  }
+}
+
 // —— 4. 每个变体都有消费方（收了没人处理 = 换地方的静默丢弃）——
 {
   const storeSource = read('src/hotness-store.ts');

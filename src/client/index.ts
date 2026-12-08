@@ -430,6 +430,8 @@ type PushedPayload = {
    * 指示，不会误亮）。
    */
   completionPending?: unknown;
+  /** 冷却挡下次数（宿主每次挡下都 +1；见宿主侧 `completionSkipSeq`）。 */
+  completionSkipSeq?: unknown;
   /** 指示样式开关（实时值，恒写；宿主不给时按缺省：V4 开、C1 关）。 */
   caretGlow?: unknown;
   boxGlow?: unknown;
@@ -1985,6 +1987,7 @@ function applyBody(ctx: Context): void {
     regenPending: boolean;
     /** 续写在途（生成中指示的判据；只在 true 时被宿主写进载荷）。 */
     completionPending: boolean;
+    completionSkipSeq: number;
     /** 生成中的光标呼吸（C1）。 */
     caretGlowEnabled: boolean;
     /** 生成中的输入框呼吸光（V4）。 */
@@ -2060,6 +2063,7 @@ function applyBody(ctx: Context): void {
     regenKey: 'Alt+G',
     regenPending: false,
     completionPending: false,
+    completionSkipSeq: 0,
     // 缺省与宿主 schema 逐字同值（2026-11-09 起两项都默认关，实验性）：旧宿主、
     // 载荷缺失、冷启动三种情况下客户端都按这套走，与宿主侧行为一致。
     caretGlowEnabled: false,
@@ -2453,6 +2457,8 @@ function applyBody(ctx: Context): void {
    * 直接驱动灯 —— 实测它的时序会在终点前只亮 1~2 秒（见 `pending-clock.ts` 头）。
    */
   let localPending: PendingState = null;
+  /** 最后一次见过的冷却挡下序号（0 = 从没收到过），见宿主侧 `completionSkipSeq`。 */
+  let lastSkipSeq = 0;
   /** 为"最短可见时长"排的定时器（收口时清掉，避免空转）。 */
   let pendingFloorTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -3435,6 +3441,7 @@ function applyBody(ctx: Context): void {
             regenPending: pushed?.regenPending === true,
             // 续写在途：同一套缺省语义（宿主只在 true 时写）。
             completionPending: pushed?.completionPending === true,
+            completionSkipSeq: typeof pushed?.completionSkipSeq === 'number' ? pushed.completionSkipSeq : 0,
             // 指示样式：两键**恒写**（配置语义，不是事件），所以只认真正的布尔值；
             // 缺失（旧宿主 / 载荷没带）时沿用现值——现值已经与宿主 schema 同缺省。
             caretGlowEnabled: typeof pushed?.caretGlow === 'boolean'
@@ -3507,8 +3514,12 @@ function applyBody(ctx: Context): void {
           // `shouldFollowHostFalse` 的取舍：宿主说 `false` 时，只有在本地也空着才采信。
           // 本地还亮着说明我们刚发过 `complete`，宿主的 `false` 很可能是上一个请求的
           // 陈旧回声（`_push` 有合并窗口）——采信早了就是"发出去立刻被自己按灭"。
+          // 冷却挡下的序号比上次见过的大 ⇒ 宿主明确答复「这一发没发起」，允许越过
+          // 「本地有在途就不采信」那条（#174 的闪烁修复针对的是陈旧回声，不是这种）。
+          const skipSeqSeen = lastSkipSeq;
+          if (next.completionSkipSeq > lastSkipSeq) lastSkipSeq = next.completionSkipSeq;
           if (localPending !== null
-            && (next.completion !== null || shouldFollowHostFalse(localPending, next.completionPending))) {
+            && (next.completion !== null || shouldFollowHostFalse(localPending, next.completionPending, skipSeqSeen < next.completionSkipSeq))) {
             localPending = null;
             if (pendingFloorTimer !== null) { clearTimeout(pendingFloorTimer); pendingFloorTimer = null; }
           }

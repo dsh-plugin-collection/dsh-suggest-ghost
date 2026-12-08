@@ -156,6 +156,21 @@ run('熄灭挂在载荷应用处，且区分「有续写」与「宿主说不在
   assert.match(around, /shouldFollowHostFalse/, '没有用 shouldFollowHostFalse 判宿主 false');
 });
 
+// Gitea #214 R4 的体感倒退：冷却挡下时宿主压根没发起生成，客户端那盏
+// 「乐观点亮」的灯如果只等本地判据，会一直亮到自己的 60s 兜底。
+run('★ 宿主明确说「这一发被冷却挡下」时，本地在途也必须立刻熄灭', () => {
+  const st = startPending('s1', '这是一份足够长的草稿用于点亮', 1000);
+  // 有 skip 信号 ⇒ 采信熄灭
+  assert.equal(shouldFollowHostFalse(st, false, true), true,
+    '冷却已经挡下却仍不熄灭 ⇒ 用户会看到一盏永远不会有结果的灯');
+  // 反向对照：没有 skip 信号时**不许**采信（这正是 #174 修掉的那个闪烁）
+  assert.equal(shouldFollowHostFalse(st, false, false), false,
+    '没有 skip 信号就采信 ⇒ 把 #174 的「发出去立刻被自己按灭」又请回来了');
+  // 宿主说仍在途时，skip 信号也不得越权熄灭
+  assert.equal(shouldFollowHostFalse(st, true, true), false,
+    'hostPending=true 时被 skip 越过 ⇒ 真在途的灯会被误灭');
+});
+
 run('render 用的是本地判据（不是直接看宿主在途位）', () => {
   const at = client.indexOf('overlay.syncPendingStyle(');
   assert.ok(at > 0);

@@ -106,7 +106,7 @@ export type HotnessOp =
   | { readonly op: 'add'; readonly text: string; readonly pinned?: boolean }
   | { readonly op: 'clear' }
   | { readonly op: 'pull'; readonly sessionId: string }
-  | { readonly op: 'complete'; readonly sessionId: string; readonly draft: string }
+  | { readonly op: 'complete'; readonly sessionId: string; readonly draft: string; readonly explicit?: boolean }
   | { readonly op: 'regen'; readonly sessionId: string; readonly basisRev: number; readonly shownHash: number }
   | { readonly op: 'forget'; readonly text: string }
   | { readonly op: 'restore'; readonly text: string }

@@ -7,10 +7,12 @@
 ## 模块地图
 
 ```
+宿主侧 src/*.ts（28 个模块，`ls src/*.ts | wc -l` 自取）。每个文件开头都有一段自己的职责注释，这里只分层，不逐条重抄：
 宿主侧 src/*.ts（27 个模块）。每个文件开头都有一段自己的职责注释，这里只分层，不逐条重抄：
   入口与配置   index.ts：turn/end(completed) → 有界生成；Config 的 40 个 .volatile() 项投影成设置卡 6 个分区
   生成链       generate.ts（转录 → 脱敏 → routeOf 选路 → llm.stream → 净化，flattenConfig 拍平 volatile 引用）、
-               transcript.ts、sanitize.ts、inline.ts + completion-gate.ts（停顿续写）、prompt-override.ts、regen.ts、forget.ts
+               transcript.ts、sanitize.ts、inline.ts + completion-gate.ts（停顿续写）、prompt-override.ts、regen.ts、forget.ts、
+               completion-backoff.ts + network-failure.ts（自动续写的网络失败冷却，见下节）
   状态与通道   settings.ts（_push / _hot / _residual / _ops 载荷形状 + effectiveConfig）、deferred-writes.ts、live-settings.ts、
                hotness.ts + hotness-store.ts + hotness-domain-pool.ts、coldstart.ts、domain.ts、projection.ts、
                audience-scope.ts（#227：子代理会话与排除目录的「无人在场」判定，三条 LLM 路径共用）
@@ -60,6 +62,45 @@ Gitea 协作流程（评论命令的正确形式与回读、分支/PR 约定、`
 每条按「症状 → 根因 → 正确用法 → 错误用法」写，附源码行号与 commit，并区分「已修」「待宿主
 验证」「内核契约」「仅本插件经验」四档确定性，文末是改动前后的复查清单。
 
+## 自动续写的网络失败冷却（#214 R4）
+
+**症状**：出口不通那段时间，用户每停一下手、每切一次会话页，插件都真的再发一次续写请求
+（单次实测 19~28 秒、上下文最多 12000 字），而界面上什么都不出。
+
+**根因是缓存的形状，不是漏了一个重试上限**：`src/index.ts` 里 `cacheCompletion(...)` 坐在
+`if (value.text === undefined) { …留痕…; return; }` **之后**——续写只有成功才写缓存；
+而短路那条（同文件 `const cached = completionCache.get(sessionId)`）要求
+`cached.draft === draft`。⇒ 失败**不产生任何缓存**，于是失败期间每一次停顿都是一次真往返。
+探针（跑在未修复的产物上）：同一份草稿连发 4 次 `complete`、每次网络类失败 ⇒ `llm.stream`
+被调 6 次；成功一次之后同一份草稿再发 ⇒ 增量 0 次。
+
+**修法是熔断，不是补缓存**：同一会话自上次成功以来累计 **2** 次**网络类**失败
+⇒ 之后 **30 秒**内的**自动**续写直接跳过（不发模型、不占在途位），手动触发不受约束。
+判据本体是纯模块 `src/completion-backoff.ts`（时钟一律注入 ⇒ 29.9s / 30.0s 两侧边界可穷尽），
+「什么叫网络类」在 `src/network-failure.ts`。三条边界各自有理由，改动前先读注释：
+
+| 边界 | 取值 | 为什么 |
+|---|---|---|
+| 阈值 | 连续 2 次 | 1 次可能是抖动；第 3 次要再白等 19~28s 才可能发生 |
+| 窗口 | 30s（**不是** Zed 的 10s） | 窗口必须盖得住**自己**的一次往返；取 10s 等于冷却期一过立刻再撞 |
+| 计数 | 成功清零；非网络类**不计入也不清零**；出窗**不清零** | 出窗后留阈值 ⇒ 每扇窗口至多一次白等（一次探针） |
+
+`timeout`（插件自己判的 45s 死线）**不计入**：它没有出口给的报文，判不出「不通」还是「慢」，
+把慢生成熔 30 秒会造出一个更难查的假故障。已知边界，要改它得先给超时找到出口侧证据。
+
+**留痕**：被挡下必须打一行 debug 级（带 `remainingSec=` 与失败计数），显式豁免另打一行——
+本模块的全部作用就是「什么都不做」，没有这两行，「被冷却挡了」与「客户端根本没发」同形
+（#17 的教训）。级别取 debug：窗口内每次停顿都命中，默认门槛不该为它出声（#98 的降噪）。
+
+**判据**：`scripts/completion-backoff-smoke.mjs`（在链上）。正控在拦下之前——先证明同一草稿
+真的反复发出过请求，再说它被拦住；另有 4 个产物变异体（从不拦 / 忽略显式 / 非网络类也计数 /
+成功不清零）断言观测必须翻转。**在未修复的基线产物上它会判红**，这是这条闸有没有牙的检验。
+
+⚠️ **新增 `_ops` 载荷键必须同时改两处**：`src/domain.ts` 的 `HotnessOp` 联合体与
+`src/hotness-store.ts` 的 `opsPayloadSchema`。zod 对未声明的键是**静默剥掉**（不是拒绝），
+实测 `explicit: true` 在未登记时解析结果里那个键直接消失而 `rejected` 仍是 undefined——
+日志一切正常、功能是死代码。`ops-schema-coverage-smoke` 的键级判据现已同时钉
+键集合相等、必填性一致、值穿过解析存活三个方向（此前只查必填键，可选键漏登记全绿）。
 ## 停顿续写的现场闸（Gitea #214 R2）
 
 一次成功的续写实测 19–28 秒、带最多 12000 字上下文，所以「用户早就不在这儿了还发不发」是
