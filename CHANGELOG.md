@@ -315,6 +315,25 @@ All notable changes to this project will be documented in this file.
   都可能命中的常态出口。补第四参后表与行为一致（入口三条一直带 level，没这个问题）。
   副作用：`sandbox.greps` 里 `completion preempted` 现在需要 `DSH_SUGGEST_GHOST_TRACE=debug`
   才抓得到（与同列的 `completion skip` 一致）。
+- **停顿续写不再打给不在场的页面**（Gitea #214 R2）。此前客户端唯一的自动续写出口
+  （armed 计时器到期）只复核「草稿够不够长」：`grep visibilityState / document.hidden / hasFocus`
+  在 `src/**` 上 **0 命中**。于是一发实测 19–28 秒、带最多 12000 字上下文的请求，会在用户早已
+  切走的标签页里照常打出去。现在照 `copilot.vim` 的形态——**计时器到点、真要发之前**再读一次
+  现场（不是 armed 时看一眼就算；后台标签页的 `setTimeout` 只是被节流、不会被冻结），判据
+  `document.hidden || !composerHasFocus`，两条理由 `page-hidden` / `composer-inactive` 与 armed
+  状态机同处纯模块 `inline-arm-policy.ts`；读数具名可注入且**读不到一律放行**
+  （`visibilityState === undefined` ⇒ 视为可见，宁可多发一次也不误伤）；刻意不读 `hasFocus()`
+  ——双屏上别的应用抢走焦点时页面照样在眼前。
+  用户按键的「换一条」（默认 `Alt+G`；**本仓没有 `Alt+\` 这个键**，那是业界的叫法）走同一条闸
+  但恒豁免。被拦时打一行 `inline-fire-blocked: reason=…`（`console.debug`，Verbose 可见），
+  不静默 return（#17 教训）。被拦那一次**不自动补发**：装 `visibilitychange` 监听等于新增一个
+  render 触发源，正是 #21 要治的东西，故切回来后靠下一次 render 重新计时。
+  判据：新闸 `scripts/inline-fire-gate-smoke.mjs`（33 条）。**决定链全部从入库产物
+  `lib/client.js` 的字节里抠出来执行**，不从源码 import——上一版这里留过一个洞：周边函数从
+  lib 切、而真正做决定的 `decideInlineSend` 从 src 注，于是「产物里的判据被改坏」30 条断言
+  一条都不红（lead 独立变异实测复现）。现在抠不到就当场 error，无 fallback；另有 src↔lib
+  三条分支一一对应的形状判据，以及 7 支**打在产物文本上**的注入自证。
+
 
 ### 性能
 

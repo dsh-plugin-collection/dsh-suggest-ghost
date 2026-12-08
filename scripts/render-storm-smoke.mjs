@@ -360,4 +360,90 @@ const apply = (state, observation) => {
   assert.ok(before.armed / after.armed > 50, `armed 降低应为数量级：${before.armed} → ${after.armed}`);
 }
 
-console.log('render-storm-smoke: all assertions passed');
+// ═══════════════════════════════════════════════════════════════════════════
+// 7. 现场闸的 armed 侧（Gitea #214 R2）
+// ═══════════════════════════════════════════════════════════════════════════
+console.log('\n—— 7. 现场闸的 armed 侧（Gitea #214 R2）——');
+let sceneFailed = 0;
+const runScene = (name, fn) => {
+  try {
+    fn();
+    console.log(`  ✓ ${name}`);
+  } catch (error) {
+    sceneFailed += 1;
+    console.error(`  ✗ ${name}\n      ${String(error?.message ?? error).split('\n')[0]}`);
+  }
+};
+{
+  // 现场两格是**可选**输入：不传（上面 1–6 节的全部用例）= 读不到 = 视为可见 + 活动，
+  // 于是 #21 的每一条不变量逐字不变。这一节只钉新增那一侧的归因与顺序。
+  const ok = (over = {}) => obs({ pageVisible: true, composerActive: true, ...over });
+
+  runScene('正控：现场齐全时 #21 的序列一字不变（200 次同观察只 armed 一次）', () => {
+    let state = initialInlineArmState();
+    let armed = 0;
+    let dueAt = null;
+    for (let i = 0; i < 200; i += 1) {
+      const r = apply(state, ok({ now: i * 20 }));
+      state = r.state;
+      if (r.armed) { armed += 1; dueAt = r.decision.dueAt; } else assert.equal(r.decision.reason, 'same-observation');
+    }
+    assert.equal(armed, 1, `现场齐全时 armed 次数不该变，实际 ${armed}`);
+    assert.equal(dueAt, 800, '到期时刻仍由第一次 armed 决定');
+  });
+
+  runScene('不合格现场 ⇒ cancel + 同名理由，且归因排在既有四条不合格之后', () => {
+    const cases = [
+      { over: ok({ pageVisible: false, composerActive: true }), reason: 'page-hidden' },
+      { over: ok({ pageVisible: true, composerActive: false }), reason: 'composer-inactive' },
+      { over: ok({ pageVisible: false, composerActive: false }), reason: 'page-hidden' },
+    ];
+    for (const c of cases) {
+      const r = apply(initialInlineArmState(), c.over);
+      assert.equal(r.decision.action, 'cancel', `${c.reason} 时不该起表，实际 ${r.decision.action}`);
+      assert.equal(r.decision.reason, c.reason);
+      assert.equal(r.state.ticket, null);
+      const both = apply(initialInlineArmState(), { ...c.over, enabled: false });
+      assert.equal(both.decision.reason, 'disabled', '开关关闭的理由必须盖过现场理由');
+    }
+  });
+
+  runScene('现场不算观察键：切走清表、切回来重起，同一次在场重复送达仍不动 dueAt', () => {
+    let state = apply(initialInlineArmState(), ok({ now: 0 })).state;
+    assert.equal(state.ticket.dueAt, 800);
+    const away = apply(state, ok({ now: 100, pageVisible: false }));
+    assert.equal(away.decision.action, 'cancel');
+    assert.equal(away.state.ticket, null);
+    const back = apply(away.state, ok({ now: 5000 }));
+    assert.equal(back.decision.action, 'arm');
+    assert.equal(back.decision.dueAt, 5800);
+    const again = apply(back.state, ok({ now: 5100 }));
+    assert.equal(again.decision.action, 'skip');
+    assert.equal(again.decision.dueAt, 5800, '在场重复观察不许改动到期时刻');
+  });
+
+  runScene('拦下那一次不记去重键（settleInlineTimer(state, null)）⇒ 切回来仍能问到', () => {
+    let state = apply(initialInlineArmState(), ok({ now: 0 })).state;
+    state = settleInlineTimer(state, null);
+    assert.equal(state.firedDraft, null, '拦下却记了去重键 ⇒ 这份草稿永远问不出来了');
+    assert.equal(state.ticket, null, '计时器句柄必须随之归零');
+    const retry = apply(state, ok({ now: 1000 }));
+    assert.equal(retry.decision.action, 'arm', '切回来后同一份草稿仍应能重新计时');
+  });
+
+  runScene('注入自证：把现场两格当成"读不到"的变异必须改变裁决', () => {
+    // 变异：判据把 composerActive:false 当成 undefined（即"读不到 ⇒ 放行"用错了地方）
+    const mutated = { pageVisible: true, composerActive: undefined };
+    const r = apply(initialInlineArmState(), obs(mutated));
+    assert.equal(r.decision.action, 'arm', 'undefined 应当按放行处理（保守默认），这里却拦了');
+    const blocked = apply(initialInlineArmState(), obs({ pageVisible: true, composerActive: false }));
+    assert.equal(blocked.decision.action, 'cancel', '明确的 false 必须拦：两者同值 = 判据没牙');
+  });
+}
+
+// 1–6 节是裸 assert（任何一条不过就当场抛、退出码非 0）；第 7 节按 run() 计数，
+// 因为本仓的规矩是**汇总行 + 明确退出码**：链上「退出码 0 而一行输出都没有」不算证据。
+console.log(`\n合计：第 1–6 节全部断言通过；现场闸 armed 侧 ${sceneFailed === 0 ? '✅ 5/5' : `❌ ${sceneFailed} 条未通过`}`);
+if (sceneFailed > 0) console.error('❌ render-storm-smoke: armed 侧现场判据有未通过项（Gitea #214 R2）');
+else console.log('✅ render-storm-smoke: #21 的 armed 不变量与 #214 R2 的现场判据同时在场');
+process.exit(sceneFailed === 0 ? 0 : 1);
