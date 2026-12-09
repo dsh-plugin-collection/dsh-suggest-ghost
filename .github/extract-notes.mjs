@@ -44,6 +44,29 @@ const FEATURE_HEADINGS = [...DIGEST_HEADINGS, '## 功能', '## 特性一览', '#
 // breaking 放最前：它是用户最需要先看到的；其余照 later 的习惯 feat/fix 在前。
 const TYPE_ORDER = ['breaking', 'feat', 'fix', 'refactor', 'perf', 'a11y', 'docs', 'test', 'chore', 'build', 'ci', 'style', 'i18n'];
 
+/**
+ * 类型 → 英文小节标题（对齐 @deepseek-ai/dsh 的英文半）。
+ * DSH 用 Added / Improvements / Fixed 三档；插件按类型细分，英文也要有一致的对应。
+ */
+const CHANGELOG_HEADING_EN = {
+  breaking: 'Breaking',
+  feat: 'Added',
+  fix: 'Fixed',
+  perf: 'Performance',
+  refactor: 'Refactored',
+  a11y: 'Accessibility',
+  docs: 'Docs',
+  test: 'Tests',
+  chore: 'Other',
+  build: 'Build',
+  ci: 'CI',
+  style: 'Style',
+  i18n: 'i18n',
+};
+
+/** 本版小节里手写的英文半：`### English` 之后的内容原样保留。 */
+const ENGLISH_HEADINGS = ['English', 'EN', 'english'];
+
 
 /**
  * 类型 → Release 正文的标题（照 DSH 的中文分类）。
@@ -417,11 +440,84 @@ function thanksBlock(lines) {
   return body.startsWith('- ') ? body : body;
 }
 
+/**
+ * 本版小节里手写的英文半（`### English` 之后、下一个小节标题之前），原样保留。
+ *
+ * 对齐 @deepseek-ai/dsh 的双语骨架：中文半由条目标题机械生成，英文半是**人手写**的
+ * —— 机翻的技术论证没人审，宁可不写。仓库没写 English 小节时，正文只出中文半，
+ * 顶部也不出语言切换行（免得点了跳到一片空白）。
+ */
+function englishBlock(lines) {
+  const start = lines.findIndex((l) => {
+    const h = /^###[ \t]+(.*)$/.exec(l);
+    return h && ENGLISH_HEADINGS.includes(h[1].trim());
+  });
+  if (start < 0) return '';
+  const raw = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^#{2,4}\s/.test(lines[i])) break;
+    raw.push(lines[i]);
+  }
+  return unwrapBullets(raw);
+}
+
+/**
+ * 把日志里手工折行的 bullet 合并成**一个长行**（续行不缩进、不插换行）。
+ *
+ * 为什么必须这样做：GitHub 把带缩进的续行渲染成 `<br>`（硬换行），而不是按容器宽度
+ * 自然折行 —— 结果一个条目在页面上被切成 3~5 行短句，视觉上和 DSH 那种「一整段
+ * 平滑折行」差得很远。@deepseek-ai/deepseek-harness 的做法就是不折：一条 135 字符
+ * 写在一行里，交给渲染器自己折。日志里保持不折，阅读时由编辑器的软折行负责。
+ *
+ * 只合并「上一行是 bullet 或其续行」的普通文本行；空行、其它 bullet、fenced code
+ * 与引用块原样保留。code fence 内部绝不合并（缩进与换行是内容的一部分）。
+ */
+function unwrapBullets(lines) {
+  // 手工折行的续行一律合并回 bullet 的那一行。GitHub 会把缩进续行渲染成 <br>
+  // （硬换行），而不是按容器宽度自然折行 —— 一条正文就被切成 3~5 行短句。
+  // @deepseek-ai/dsh 保持不折（一条 135 字符写一行），交给渲染器自己折。
+  const out = [];
+  let inFence = false;
+  let bulletOpen = false; // 当前 bullet 还允许吸收续行
+
+  const flushable = (l) => {
+    const t = l.trim();
+    if (t === '') return { kind: 'blank' };
+    if (/^```/.test(t)) return { kind: 'fence' };
+    if (/^-\s/.test(l)) return { kind: 'bullet' };
+    if (/^[>|]/.test(t) || /^#{1,6}\s/.test(t)) return { kind: 'block' };
+    if (/^\s*[-*+]\s/.test(l)) return { kind: 'nested' };
+    return { kind: 'text' };
+  };
+
+  for (const line of lines) {
+    const kind = inFence ? { kind: 'text' } : flushable(line);
+    if (kind.kind === 'fence') inFence = !inFence;
+
+    if (kind.kind === 'text' && bulletOpen && !inFence) {
+      out[out.length - 1] = out[out.length - 1].replace(/[ \t]+/g, ' ').trimEnd() + ' ' + line.trim();
+      continue;
+    }
+
+    out.push(line);
+    bulletOpen =
+      !inFence && (kind.kind === 'bullet' || (bulletOpen && kind.kind === 'text'));
+    if (kind.kind === 'blank' || kind.kind === 'block' || kind.kind === 'fence') bulletOpen = false;
+  }
+
+  return out.join('\n').trim();
+}
+
 const thanks = thanksBlock(sectionLines);
+const english = englishBlock(sectionLines);
 let changeItems = items(sectionLines).filter((t) => /^-\s/.test(t));
-// `### 致谢` 里的条目不是变更，从分类素材里剔掉
-if (thanks) {
-  changeItems = changeItems.filter((t) => !thanks.split('\n\n').some((p) => p.includes(t.slice(0, 24).trim())));
+// `### 致谢` 与 `### English` 里的条目都不是变更，从分类素材里剔掉
+// （否则英文半会被当成条目压成 shortLine，然后挂进 `## other` 底下 —— 实测过）
+for (const side of [thanks, english]) {
+  if (!side) continue;
+  changeItems = changeItems.filter(
+    (t) => !side.split('\n').some((l) => l.trim() && l.trim().startsWith(t.trim().slice(0, 18))),
+  );
 }
 
 const subheadOfEntry = subheadMap(sectionLines);
@@ -665,21 +761,50 @@ const block = [];
 if (pkg.description) block.push(pkg.description, '');
 
 if (MODE === 'dsh') {
-  // 只写这一版改了什么。CHANGELOG 的 40 字标题已经是"面向使用者的一句话"，
-  // 不再搬运，也不再附功能清单 —— 想看全量 diff 就点 compare。
+  const prevForLinks = previousTag(ver);
+  const cnId = `cn-v${ver}`;
+  const enId = `en-v${ver}`;
+
+  // 顶部语言切换行：只在**确实有英文半**时才出（否则点了跳到空白）
+  if (english) block.push(`[中文](#${cnId}) | [English](#${enId})`, '');
+
   for (const t of orderedTypes) {
-    // DSH 的正文每条都是「一句话就够」。CHANGELOG 条目的 `标题：解释` 结构里，
-    // 标题已经说清了改了什么，解释是论证 —— 正文不再搬（要看就点 compare）。
     const lines = groups.get(t).map(shortLine);
-    block.push(`## ${CHANGELOG_HEADING[t] ?? t}`, '', ...lines, '');
+    const heading = CHANGELOG_HEADING[t] ?? t;
+    // 中文半的第一个小节用 <h3 id> 带锚点，之后的小节用常规 ## ——
+    // 这样 [中文](#cn-<ver>) 落在正确的位置（照 DSH 的做法）。
+    if (block.length && block[block.length - 1] === '' && block.includes(`[中文](#${cnId}) | [English](#${enId})`)) {
+      const isFirstCnSection =
+        !block.some((l) => l.startsWith(`<h3 id="${cnId}">`));
+      if (isFirstCnSection) {
+        block.push(`<h3 id="${cnId}">${heading}</h3>`, '', ...lines, '');
+        continue;
+      }
+    }
+    block.push(`## ${heading}`, '', ...lines, '');
   }
   if (!orderedTypes.length && !missingSection) block.push('_(本版无条目)_', '');
 
   if (thanks) block.push('## 致谢', '', thanks, '');
 
-  const prev = previousTag(ver);
-  if (prev && repoUrl) {
-    block.push(`Full Changelog: ${repoUrl}/compare/${prev}...v${ver}`, '');
+  // 英文半：手写内容原样搬；小节标题带上 en 锚点
+  if (english) {
+    // 中英必须是同一批事的两个说法：条数不等说明有一边漏了（1.16.0-beta.0 那次
+    // 中文 10 条 / 英文 6 条，英文半看着像「缩水版」）。只告警不阻断 —— 条目按
+    // 类型分小节，合并写也是合理的，人不该被机器拦着。
+    const cnCount = orderedTypes.reduce((n, t) => n + groups.get(t).length, 0);
+    const enCount = (english.match(/^-\s/gm) ?? []).length;
+    if (cnCount && enCount && cnCount !== enCount) {
+      console.error(
+        `⚠ 中英条数不等：中文 ${cnCount} 条 / 英文 ${enCount} 条 —— ` +
+          `两边应当说的是同一批事，检查英文半有没有漏条。`,
+      );
+    }
+    block.push(`<h3 id="${enId}">English</h3>`, '', english, '');
+  }
+
+  if (prevForLinks && repoUrl) {
+    block.push(`Full Changelog: ${repoUrl}/compare/${prevForLinks}...v${ver}`, '');
   } else if (repoUrl) {
     block.push(`完整更新日志：${repoUrl}/blob/main/CHANGELOG.md`, '');
   }
