@@ -55,8 +55,11 @@ const COMPONENTS = [
   '.sgc-dirField .sgc-textarea{min-height:0}',
   /* 按钮行：按钮左、路径右（路径用等宽小字、超长省略，点按钮前能看清加的是哪一个）。 */
   '.sgc-dirActions{display:flex;align-items:center;gap:8px;margin-top:6px}',
-  '.sgc-dirAdd{flex:none;padding:4px 10px;border-radius:6px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-l0);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}',
-  '.sgc-dirAdd:hover:not(:disabled){background:var(--dsw-alias-bg-l1)}',
+  /* ⚠️ token 名必须是 `bg-layer-1`/`bg-layer-2`：`bg-l0`/`bg-l1` 在本宿主里**不存在**
+     （实测 getPropertyValue 返回空），写错等于没有背景色——按钮会变成纯文字。
+     同一先例见 `.sgc-hotRow:hover{background:var(--dsw-alias-bg-layer-2)}`。 */
+  '.sgc-dirAdd{flex:none;padding:4px 10px;border-radius:6px;border:.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer;transition:background-color 100ms ease}',
+  '.sgc-dirAdd:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}',
   '.sgc-dirAdd:disabled{opacity:.55;cursor:default}',
   '.sgc-dirHint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary);font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}',
 
@@ -132,13 +135,43 @@ const COMPONENTS = [
   '.sgc-save:disabled{opacity:.4;cursor:default}',
   '.sgc-save:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
 
-  /* ==================== 热度管理分组 ==================== */
-  /* 折叠式 section 标题按钮：外观对齐 .sgc-section-heading（13px/600/primary），可点击展开 */
-  '.sgc-sectionBtn{appearance:none;width:100%;font:inherit;background:none;border:0;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--dsw-alias-label-primary);font-size:13px;font-weight:600;line-height:1.5;padding:0}',
-  '.sgc-sectionBtn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:4px}',
+  /* ==================== 折叠分组头（对齐官方 DisclosureRow） ==================== */
+  /*
+   * 用户反馈：「参数设置页面中这是可以点击展开的，但看起来完全没有给人可以点击展开的感觉」。
+   *
+   * 旧形态为什么不像可点控件：标题是 13px/600/`label-primary`（这是**正文小标题**的字重与
+   * 颜色），`padding:0` 让点击区紧贴文字，且**悬停时零变化**——唯一的可点线索是
+   * `cursor:pointer`，而它在触控板/截图里都看不见。
+   *
+   * 现在的视觉语言照官方 `@deepseek-ai/dsh-client-ui-primitives` 的 `DisclosureRow`
+   * （`lib/DisclosureRow.module.css`，0.2.0-rc.2）：
+   *   `.row:hover{color:secondary}` + `transition:color 100ms ease`（整行文字变亮）
+   *   24px 定高 + 16px 图标位（行边界明确，不像一行散文）
+   *   箭头随悬停从淡到实（官方更激进：`chevronHover{opacity:0}` 悬停才显形；
+   *   这里保留一个常显的淡箭头，因为它同时是**展开态指示器**——完全隐形会让
+   *   "现在是不是展开的"也无从判断）
+   *
+   * ⚠️ 背景用 `--dsw-alias-bg-layer-2`（与 `.sgc-hotRow:hover` 同一个 token、
+   * 同一个先例）。**不许**写 `--dsw-alias-bg-l0`/`bg-l1`：那两个名字在本宿主里
+   * 不存在（实测 `getPropertyValue` 返回空），写上去等于没有背景，且 `background`
+   * 为空值时按钮连底色都没有（`.sgc-dirAdd` 就踩过这个）。
+   */
+  '.sgc-sectionBtn{appearance:none;width:100%;font:inherit;background:none;border:0;text-align:left;'
+    + 'cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;'
+    + 'color:var(--dsw-alias-label-tertiary);font-size:13px;font-weight:500;'
+    + 'line-height:24px;padding:0 8px;border-radius:6px;'
+    + 'transition:color 100ms ease,background-color 100ms ease}',
+  '.sgc-sectionBtn:hover{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2)}',
+  '.sgc-sectionBtn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px;border-radius:6px}',
   '.sgc-sectionBtnText{min-width:0}',
-  '.sgc-chevron{color:var(--dsw-alias-label-tertiary);flex:none;transition:transform .16s}',
+  /* 箭头：平时 .65 透明，悬停到 1（官方那套 opacity 过渡的缓和版）。 */
+  '.sgc-chevron{color:inherit;opacity:.65;flex:none;transition:transform .16s,opacity 100ms ease}',
+  '.sgc-sectionBtn:hover .sgc-chevron{opacity:1}',
   '.sgc-chevronOpen{transform:rotate(180deg)}',
+  /* 240 缩进对齐：按钮有 8px 内padding，标题文字因此比 section 正文右移 8px；
+     用负 margin 把**整行**（含背景块）拉回原左边界，视觉上标题仍在原位。 */
+  '.sgc-collapsible{display:flex;flex-direction:column;margin:0 -8px}',
+  '@media (prefers-reduced-motion:reduce){.sgc-sectionBtn,.sgc-chevron{transition:none}}',
   '.sgc-hotList{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;overflow:hidden;max-height:320px;overflow-y:auto}',
   '.sgc-hotRow{display:flex;align-items:center;gap:8px;padding:6px 10px;min-width:0}',
   '.sgc-hotRow+.sgc-hotRow{border-top:1px solid var(--dsw-alias-border-l2)}',

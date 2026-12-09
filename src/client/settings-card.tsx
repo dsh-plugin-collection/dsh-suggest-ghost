@@ -2209,6 +2209,7 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
         })}
       </section>
       <section className="sgc-section" aria-labelledby="sgc-section-appearance">
+        <div className="sgc-collapsible">
         <button
           type="button"
           id="sgc-section-appearance"
@@ -2225,12 +2226,14 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
             <div className={SECTION_LAYOUT.appearance === 'grid' ? 'sgc-section-fields sgc-section-fieldsGrid' : 'sgc-section-fields'}>{renderFieldRun(appearanceFields)}</div>
           </div>
         )}
+      </div>
       </section>
       <section className="sgc-section" aria-labelledby="sgc-section-language">
         <h3 className="sgc-section-heading" id="sgc-section-language">{t.sectionLanguage}</h3>
         <div className={SECTION_LAYOUT.language === 'grid' ? 'sgc-section-fields sgc-section-fieldsGrid' : 'sgc-section-fields'}>{renderFieldRun(languageFields)}</div>
       </section>
       <section className="sgc-section" aria-labelledby="sgc-section-hotness">
+        <div className="sgc-collapsible">
         <button
           type="button"
           id="sgc-section-hotness"
@@ -2256,6 +2259,7 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
             />
           </div>
         )}
+      </div>
       </section>
       <div className="sgc-footer">
       {/* 底部操作栏：**照官方 SettingsForm 的排布** —— 按钮靠左、状态文字推到最右。
