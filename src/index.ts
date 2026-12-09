@@ -350,7 +350,7 @@ const EditableFields = {
    * 关掉只影响屏幕上那行字——留痕（`suggestion-failed` / `word-abandon`）照旧打，
    * 因为诊断面与提示面是两件事。
    */
-  showFailureNote: z.boolean().default(true).volatile(),
+  showFailureNote: z.boolean().default(false).volatile(),
   /** 采纳建议的输入框快捷键（默认 Tab）。 */
   acceptKey: z.string().min(1).default('Tab').volatile(),
   /**

@@ -141,7 +141,7 @@ The card is the authoritative list of all fields and defaults; only the items wh
     languageMode: auto         # auto, or pin one (zh / zh-TW / en / ja / ko / ru / fr / de / es)
     uiLocaleWeight: 100        # applies in auto mode only
     hotnessMaxEntries: 2000    # hotness table entry cap (50-10000); lowering it converges at once, pinned entries are exempt
-    showFailureNote: true      # show a one-line reason above the input when nothing is offered; off hides the line, the browser console still gets it
+    showFailureNote: false     # off by default. on = a one-line reason above the input when nothing is offered; off only hides that line, the browser console still gets it
 ```
 
 ### How long generation takes

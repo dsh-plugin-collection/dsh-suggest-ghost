@@ -141,7 +141,7 @@ dsh plugin --profile web add .
     languageMode: auto         # auto 或指定一种（zh / zh-TW / en / ja / ko / ru / fr / de / es）
     uiLocaleWeight: 100        # 只在 auto 下起作用
     hotnessMaxEntries: 2000    # 热表条目上限（50–10000）；调小会当场收敛，固定条目不受影响
-    showFailureNote: true      # 没给出建议/续写时，在输入框上方提示一句原因；关掉后不再显示，原因仍会打在浏览器控制台里
+    showFailureNote: false     # 默认关。开=没给出建议/续写时在输入框上方提示一句原因；关也只藏那行字，原因仍打在浏览器控制台里
 ```
 
 ### 生成要等多久
