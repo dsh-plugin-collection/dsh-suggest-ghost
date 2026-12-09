@@ -4,40 +4,86 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### 性能
+### 发布摘要
 
-- **热表 `snapshot()` 按版本记忆化，同版本返回同一引用**（Gitea #231 C）。`snapshot(limit)`
-  每次都做全表拷贝 + 两次 filter + sort：2000 条表实测 **0.204–0.241 ms/次**，而调用点有 6
-  处，其中 `statePushOf` 那条是「每次推送」。加了内容版本号 `rev`（**每个改表语句后面紧跟
-  一次 `touch()`**，不变量是「Map 变了 ⇒ rev 变了」，而不是「我记得的那几个入口都 +1」），
-  按 `(limit, rev)` 记忆化、最多 2 格（推送 K 与回合 K 各一格）。
-  读数（2000 条、连续 100 次同版本 `snapshot(300)`）：**0.2414 ms/次 → 0.0002 ms/次**
-  （≈1600×，另一次测量口径下 767×）；miss 路径 0.1504 ms/次（`Object.freeze` 的对价，
-  每次真实变更只付一次）。返回值冻结数组与元素 —— 复用引用之后一次 `.push()` 就会污染
-  所有人的快照，`readonly` 只在类型层管不住。
-  判据 `scripts/hotness-snapshot-memo-smoke.mjs`（第 ④ 组逐入口表驱动、第 ⑤ 组源码级接线
-  扫描：逐处抽掉 `touch()` 必须报红，一次抽光只能证明总数会少）。
+- **feat** **「不生成建议的项目目录」现在能一键加入当前项目**（Gitea #227 续）：输入框也回到 2 行，不再被目录列表挤高。
+- **fix** **目录列表的超限话术与上限都独立了**（Gitea #227）：不再借用提示词那句「最多 N 字」，超限提示只说目录这件事，上限可单独配。
+- **fix** **热表的内存泄漏修掉了两处**（Gitea #152）：`lazy` 堆在表没满时无限膨胀、重启后存量被一次性清空。顺带落盘裁剪 `count<2` 的非固定条目，每条体积从 230 B 实测到 362 B。
+- **feat** **热表上限可以调了**（`hotnessMaxEntries`，默认 2000）：调小之后能真正收敛，不再是「进一条踢一条」的单向修剪。
+- **feat** **无人在场的会话不再调模型**（Gitea #227）：新增 `llmExcludeCwd`，目录里没人的会话直接跳过，省掉一次模型往返。
+- **feat** **失败理由分得清「连不上」与「模型出错」**（Gitea #214）：提示行还点名了去哪里看详情，并把「详见控制台留痕」这句查不到的话改掉。
+- **feat** **连续网络失败后自动续写冷却 30 秒**（Gitea #214 R4）：冷却挡下时那盏「生成中」的灯立刻熄灭，不再白亮 60 秒。
+- **fix** **卸载之后不再摸服务**（Gitea #218）：堵住了一条能把整个 `dsh web` 进程带下去的异步尾部。
 
-- **传输载体读面按刷新代合并为一次 `describe()`**（Gitea #231 B）。`readChannel()` 为取一个字
-  符串字段，每次调用都把整个 profile `describe()` 一遍（本机 26k–34k 字符、58 个命名空间），
-  而启动期 `readPush`/`readResidual`/`readHot`/`readOps` 连着读四次、`document-updated` 处理里
-  还要读两三次。改成取 `liveSettings.describeOnce()`，与 `effective()` 共用同一刷新代的结果。
-  实测（内存 settings 服务，数的是宿主真正付掉的次数）：**启动突发 6 → 1**；一次 pull 事件
-  **4 → 3**、一次 locate 事件 **3 → 2**（均等于刷新代数，无额外多付）。
-  ⚠️ 新鲜性靠刷新代而不是这个缓存：`invalidate()`（`document-updated` 事件里、以及我们自己
-  `settings.update` 成功之后）开新一代，下一次读先现 `describe` 再取行；`describeOnce()` 返回
-  `undefined` 时 `readChannel` **自己兜底再 describe 一次** —— 这条路径宁可多花一次遍历，也不
-  返回可能陈旧的行（历史故障形态：陈旧 `_ops` ⇒ complete 永远到不了宿主）。
-  判据 `scripts/describe-once-smoke.mjs`。
+### 新增
 
-- **冒烟链的长定时器不再占住事件循环**（Gitea #231 A）。`lib/client.js` 里生成中指示排了一个
-  `setTimeout(..., PENDING_DEADLINE_MS + 50)`（60s+50ms）——它本身是**产品语义**（指示的硬上限，
-  值未改动），但离线驱动没人 await 它，判据早就跑完了，事件循环还被按着。
-  读数：`tab-ownership-smoke` **62.8s → 5.0s**（判据 3s 就跑完，~59s 是纯空转）；全链
-  `test:smoke` **160.8s → 106s**（三次 102.6 / 103.3 / 108.4）。
-  ⚠️ **只对 `ms >= 5000` 的定时器 unref**：短定时器是判据正在取的样（`sleep(40)`、inline trigger
-  的 60/300/900ms），抽走它们在**判据没跑完时就把事件循环抽空** —— 实测全 unref 后
-  `tab-ownership` 在 **0.12s 以「绿」退出**，一行判据都没打印。那比慢 60s 危险得多。
+- **「不生成建议的项目目录」现在能一键加入当前项目，输入框也回到正常大小**（Gitea #227 续）。
+  这一项原本只有一个 5 行高的空文本框，要求用户**手敲绝对路径**——路径几十个字符，错一个字符
+  规则就静默不生效，而界面上看不出任何区别；5 行的高度还是从提示词字段继承来的，空着就占掉
+  一大块版面（用户原话：「这个输入框不太适合」）。
+  现在：目录框是 2 行（`min-height` 也一起放开，否则 `rows` 会被撑回 120px）；框下多一颗
+  **「加入当前项目」**——把你此刻所在会话的目录一次点进列表，已在列表里时置灰显示「已在这个
+  列表里」。当前会话没有工作目录时**不画这颗按钮**（画一个点了没反应的比没有更糟）。
+  目录来自宿主侧 `session.header.cwd`（客户端链路拿不到它），所以卡片会用一个新增的
+  `locate` op 向宿主问一次；应答复用既有的热格载荷，不新增通道。
+  ⚠️ 实现上钉住两条：这一支**必须排在同为 `textarea` 的提示词分支之前**（否则永远轮不到，
+  表现为"按钮和高都不出现"）；`sessionCwd` 的指纹必须在**热格**里（放建议格会因 `locate`
+  时建议内容没变而一次都写不出去）。
+
+- **热表条目上限改成可配的 `hotnessMaxEntries`，默认 2000 ⇒ 默认行为逐字节不变**。这个数原本
+  写死在 `src/hotness.ts`，同时被四处引用：三处淘汰判据、落盘截断（`slice(0, 2000)`）、脏标记
+  护栏（`2 × 2000`）。设置页看不到它，后果是面板的「共 N 条」在 2000 处**饱和**——用户只看到
+  数字不再涨了，界面上没有任何地方解释为什么（本机那份热表实测正好 2000 条 = 461,344 字节）。
+  区间 **50–10000**：下界 = 热度面板的 top-K（再小面板会显示得比表多）；上界由实测决定——
+  每条落盘 ≈230 B，而存储域每次写都是**全量重写 + fsync + 目录 fsync**
+  （`dsh-storage-json` 的 `writeAtomic`），flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB，
+  10000 条 ≈ 2.3 MB。上限走**求值器**注入而不是构造时取值：热表是长驻对象，取一次值的写法
+  要么让用户改完必须重启，要么读到一个过期数字（判据 ③b/④ 组）。
+  登记点七处：schema、`generate.ts` 的 Config / FlatConfig / `flattenConfig` / `mergeLiveConfig`、
+  `live-settings.ts` 键表、设置卡、两份 README；由新闸 `scripts/hotness-cap-smoke.mjs`（10 组）
+  钉住，并登记进 `completion-pipeline-smoke.mjs` 的字段基线（39 → 40 项）。
+- **链覆盖闸 `scripts/chain-coverage-smoke.mjs`**（Gitea #178 / #90）：`test:smoke` 是一条手写 `&&` 链，
+  它的失败模式不是"跑不过"而是**漏掉一段还全绿**——#90 报过一次，#178 又报一次。现在每个
+  `smoke/e2e/probe/replay` 脚本要么在链上，要么在**带理由**的白名单里（理由敷衍或条目空转都会红），
+  链上引用不存在的脚本也算红，并且它自己配了注入自证（新造一个未接线脚本必须被抓到）。
+  实测当场抓到 2 个真孤儿：`forget-smoke`（29 项，直跑 rc=0）与 `pull-ack-smoke`（22 组，直跑 rc=0），
+  已分别接在 `hotness-consume-smoke` 与 `deferred-writes-smoke` 之后；链从 72 段变 75 段。
+  另两个未接线的 `key-hint-geom-e2e` / `stream-frames-dom-e2e` 不是漏，它们是**需要 `--home` 的手动取证驱动**
+  （缺参数即抛），进白名单并写明原因。
+- **辅助调用的失败理由现在分得清「连不上」与「模型出错」**（Gitea #214）。
+  实测起因：屏幕上「续写生成失败（详见控制台留痕）」，而真实原因是出口链路超时
+  （`OpenDesign transport failure: … connect ETIMEDOUT 104.21.45.58:443`，5 次、3 个会话）。
+  那句话用户做不了任何事。新增 `completion-network` / `network` 两个桶，文案改成
+  「连不上模型服务，这次没续写 / 没给建议」；判据认**错误码族**而不是某句报文（换 provider 不瞎）。
+  归一逻辑同时从客户端入口搬进纯模块 `src/client/failure-reason.ts`——搬之前谁都调不到它，
+  只能按拼法断言"桶名存在"，而这次真正会坏的是**顺序**（`ETIMEDOUT` 含 `time`，
+  排在通用 `timeout` 之后就串桶）。新闸 `scripts/failure-reason-smoke.mjs`：12 条报文（第一条是从
+  live 日志抄的真实失败）+ 顺序陷阱 + 「不许匹配 provider 名字」+ 怪输入不抛。
+- **新的幽灵画出来就解除失败摘要**（Gitea #214）。两个理由：①「为什么没建议」此刻已被解答，
+  继续挂着是噪声；② 摘要与键位提示都在同一个 `top:0` 盒子里（#212 那对叠字），解除之后不可能再撞。
+- **失败提示行有了开关 `showFailureNote`（默认开）**（Gitea #214 续单）。此前那行字与
+  `boxGlowEnabled` / `caretGlowEnabled` / `showKeyHint` 不同，**没有任何设置项管它**——
+  `EditableFields` 里含 fail 的键为 0，组件内部也没有 `Enabled` 判断，注册外层只有
+  `if (ctx.slots !== undefined)` 那一条能力检查。现在补齐对称性：关掉只藏屏幕上那行字，
+  `traceOnce('suggestion-failed')` 留在开关**之外**（诊断面与提示面是两件事，关掉提示不该
+  让人连日志都没有）；关掉时还会把**已经挂着**的那行摘掉——只"不记新的"会让人关了开关
+  仍看见上一次失败的提示，比不关更误导。默认 `true`：失败不可见是 #139/#174 花力气治过的病。
+- **跨代台账补第六列：输入区浮层槽位**（`npm run verify:overlay-slot`）。键位提示与失败提示
+  都画在宿主槽位 `conversation.input.overlay` 上，而矩阵里此前**没有任何一列**记录该槽是否
+  存在（核过 9 代次结果 JSON：`overlay` / `slot` / `conversation.input` 命中数全为 0）。
+  实测结论：九个代次**全部提供**该槽，0 个缺失 ⇒ 我原先"某代次不提供 ⇒ 提示静默不出现"的
+  假设不成立，这一列是**守卫**而不是补洞：将来内核去掉它，这里会 ❌，而不是让用户猜。
+
+### 变更
+
+- **「失败提示」默认改为关闭**（用户要求）。没给出建议或续写时，输入框上方那行原因（如
+  「连不上模型服务，这次没续写」）此前默认开、现在默认关；设置页「外观」分区的开关仍可
+  随时打开，已显式存过 `showFailureNote: true` 的配置**不受影响**（存过的值优先于默认值）。
+  ⚠️ 关掉的只是**屏幕上那行字**：`traceOnce('suggestion-failed', …)` 与浏览器控制台留痕
+  一律照旧（判据 ③ 断言留痕在开关判断**之外**），诊断能力一个字没删。
+  这个默认值散在四处（宿主 schema、`generate.ts` 的 `readVolatile` 兜底、客户端 boot 默认、
+  客户端实时值兜底），`failure-note-switch-smoke` 的「四处同值」断言已同步改为 `false`
+  并做了两轮变异（任改回一处即红）。
 
 ### 修复
 
@@ -101,9 +147,6 @@ All notable changes to this project will be documented in this file.
   成果，不许为了这条判据去摘），所以熄灭信号必须与留痕节流无关——它走 `_push`。
   新判据两组：`completion-backoff-smoke` ⑪（连续两次挡下各写一次、载荷不同、序号递增、
   不带在途位）与 ⑫（宿主写、客户端读、纯函数那支都还在，src↔lib 不分叉）。
-
-
-### 修复
 
 - **重启后热表被一份会话一次性清空**（Gitea #152）。淘汰堆的比较键是 `(seq, count)` ——
   **seq 先行**，count 只在其上做同 seq 的次级排序。而 `restoreEntry` 把所有恢复条目的
@@ -374,8 +417,40 @@ All notable changes to this project will be documented in this file.
   一条都不红（lead 独立变异实测复现）。现在抠不到就当场 error，无 fallback；另有 src↔lib
   三条分支一一对应的形状判据，以及 7 支**打在产物文本上**的注入自证。
 
-
 ### 性能
+
+- **热表 `snapshot()` 按版本记忆化，同版本返回同一引用**（Gitea #231 C）。`snapshot(limit)`
+  每次都做全表拷贝 + 两次 filter + sort：2000 条表实测 **0.204–0.241 ms/次**，而调用点有 6
+  处，其中 `statePushOf` 那条是「每次推送」。加了内容版本号 `rev`（**每个改表语句后面紧跟
+  一次 `touch()`**，不变量是「Map 变了 ⇒ rev 变了」，而不是「我记得的那几个入口都 +1」），
+  按 `(limit, rev)` 记忆化、最多 2 格（推送 K 与回合 K 各一格）。
+  读数（2000 条、连续 100 次同版本 `snapshot(300)`）：**0.2414 ms/次 → 0.0002 ms/次**
+  （≈1600×，另一次测量口径下 767×）；miss 路径 0.1504 ms/次（`Object.freeze` 的对价，
+  每次真实变更只付一次）。返回值冻结数组与元素 —— 复用引用之后一次 `.push()` 就会污染
+  所有人的快照，`readonly` 只在类型层管不住。
+  判据 `scripts/hotness-snapshot-memo-smoke.mjs`（第 ④ 组逐入口表驱动、第 ⑤ 组源码级接线
+  扫描：逐处抽掉 `touch()` 必须报红，一次抽光只能证明总数会少）。
+
+- **传输载体读面按刷新代合并为一次 `describe()`**（Gitea #231 B）。`readChannel()` 为取一个字
+  符串字段，每次调用都把整个 profile `describe()` 一遍（本机 26k–34k 字符、58 个命名空间），
+  而启动期 `readPush`/`readResidual`/`readHot`/`readOps` 连着读四次、`document-updated` 处理里
+  还要读两三次。改成取 `liveSettings.describeOnce()`，与 `effective()` 共用同一刷新代的结果。
+  实测（内存 settings 服务，数的是宿主真正付掉的次数）：**启动突发 6 → 1**；一次 pull 事件
+  **4 → 3**、一次 locate 事件 **3 → 2**（均等于刷新代数，无额外多付）。
+  ⚠️ 新鲜性靠刷新代而不是这个缓存：`invalidate()`（`document-updated` 事件里、以及我们自己
+  `settings.update` 成功之后）开新一代，下一次读先现 `describe` 再取行；`describeOnce()` 返回
+  `undefined` 时 `readChannel` **自己兜底再 describe 一次** —— 这条路径宁可多花一次遍历，也不
+  返回可能陈旧的行（历史故障形态：陈旧 `_ops` ⇒ complete 永远到不了宿主）。
+  判据 `scripts/describe-once-smoke.mjs`。
+
+- **冒烟链的长定时器不再占住事件循环**（Gitea #231 A）。`lib/client.js` 里生成中指示排了一个
+  `setTimeout(..., PENDING_DEADLINE_MS + 50)`（60s+50ms）——它本身是**产品语义**（指示的硬上限，
+  值未改动），但离线驱动没人 await 它，判据早就跑完了，事件循环还被按着。
+  读数：`tab-ownership-smoke` **62.8s → 5.0s**（判据 3s 就跑完，~59s 是纯空转）；全链
+  `test:smoke` **160.8s → 106s**（三次 102.6 / 103.3 / 108.4）。
+  ⚠️ **只对 `ms >= 5000` 的定时器 unref**：短定时器是判据正在取的样（`sleep(40)`、inline trigger
+  的 60/300/900ms），抽走它们在**判据没跑完时就把事件循环抽空** —— 实测全 unref 后
+  `tab-ownership` 在 **0.12s 以「绿」退出**，一行判据都没打印。那比慢 60s 危险得多。
 
 - **热表落盘减重 + flush 写次数守卫（Gitea #152）**。热表落在 storage-json 的 `single`
   layout 域上，而那个 layout **每次 put/delete 都整档重写整个文件**（临时文件 + fsync +
@@ -424,75 +499,16 @@ All notable changes to this project will be documented in this file.
   断言红；去掉淘汰 ⇒ 上界断言红）。
   ⚠️ 前提是「插入序 ≈ 扫描序」，调用方改成乱序/并行分片时 MRU 的前提就没了，须重新实测。
 
-### 变更
+### English
 
-- **「失败提示」默认改为关闭**（用户要求）。没给出建议或续写时，输入框上方那行原因（如
-  「连不上模型服务，这次没续写」）此前默认开、现在默认关；设置页「外观」分区的开关仍可
-  随时打开，已显式存过 `showFailureNote: true` 的配置**不受影响**（存过的值优先于默认值）。
-  ⚠️ 关掉的只是**屏幕上那行字**：`traceOnce('suggestion-failed', …)` 与浏览器控制台留痕
-  一律照旧（判据 ③ 断言留痕在开关判断**之外**），诊断能力一个字没删。
-  这个默认值散在四处（宿主 schema、`generate.ts` 的 `readVolatile` 兜底、客户端 boot 默认、
-  客户端实时值兜底），`failure-note-switch-smoke` 的「四处同值」断言已同步改为 `false`
-  并做了两轮变异（任改回一处即红）。
-
-### 新增
-
-- **「不生成建议的项目目录」现在能一键加入当前项目，输入框也回到正常大小**（Gitea #227 续）。
-  这一项原本只有一个 5 行高的空文本框，要求用户**手敲绝对路径**——路径几十个字符，错一个字符
-  规则就静默不生效，而界面上看不出任何区别；5 行的高度还是从提示词字段继承来的，空着就占掉
-  一大块版面（用户原话：「这个输入框不太适合」）。
-  现在：目录框是 2 行（`min-height` 也一起放开，否则 `rows` 会被撑回 120px）；框下多一颗
-  **「加入当前项目」**——把你此刻所在会话的目录一次点进列表，已在列表里时置灰显示「已在这个
-  列表里」。当前会话没有工作目录时**不画这颗按钮**（画一个点了没反应的比没有更糟）。
-  目录来自宿主侧 `session.header.cwd`（客户端链路拿不到它），所以卡片会用一个新增的
-  `locate` op 向宿主问一次；应答复用既有的热格载荷，不新增通道。
-  ⚠️ 实现上钉住两条：这一支**必须排在同为 `textarea` 的提示词分支之前**（否则永远轮不到，
-  表现为"按钮和高都不出现"）；`sessionCwd` 的指纹必须在**热格**里（放建议格会因 `locate`
-  时建议内容没变而一次都写不出去）。
-
-- **热表条目上限改成可配的 `hotnessMaxEntries`，默认 2000 ⇒ 默认行为逐字节不变**。这个数原本
-  写死在 `src/hotness.ts`，同时被四处引用：三处淘汰判据、落盘截断（`slice(0, 2000)`）、脏标记
-  护栏（`2 × 2000`）。设置页看不到它，后果是面板的「共 N 条」在 2000 处**饱和**——用户只看到
-  数字不再涨了，界面上没有任何地方解释为什么（本机那份热表实测正好 2000 条 = 461,344 字节）。
-  区间 **50–10000**：下界 = 热度面板的 top-K（再小面板会显示得比表多）；上界由实测决定——
-  每条落盘 ≈230 B，而存储域每次写都是**全量重写 + fsync + 目录 fsync**
-  （`dsh-storage-json` 的 `writeAtomic`），flush 时机是回合结束 ⇒ 2000 条 ≈ 每回合重写 450 KB，
-  10000 条 ≈ 2.3 MB。上限走**求值器**注入而不是构造时取值：热表是长驻对象，取一次值的写法
-  要么让用户改完必须重启，要么读到一个过期数字（判据 ③b/④ 组）。
-  登记点七处：schema、`generate.ts` 的 Config / FlatConfig / `flattenConfig` / `mergeLiveConfig`、
-  `live-settings.ts` 键表、设置卡、两份 README；由新闸 `scripts/hotness-cap-smoke.mjs`（10 组）
-  钉住，并登记进 `completion-pipeline-smoke.mjs` 的字段基线（39 → 40 项）。
-- **链覆盖闸 `scripts/chain-coverage-smoke.mjs`**（Gitea #178 / #90）：`test:smoke` 是一条手写 `&&` 链，
-  它的失败模式不是"跑不过"而是**漏掉一段还全绿**——#90 报过一次，#178 又报一次。现在每个
-  `smoke/e2e/probe/replay` 脚本要么在链上，要么在**带理由**的白名单里（理由敷衍或条目空转都会红），
-  链上引用不存在的脚本也算红，并且它自己配了注入自证（新造一个未接线脚本必须被抓到）。
-  实测当场抓到 2 个真孤儿：`forget-smoke`（29 项，直跑 rc=0）与 `pull-ack-smoke`（22 组，直跑 rc=0），
-  已分别接在 `hotness-consume-smoke` 与 `deferred-writes-smoke` 之后；链从 72 段变 75 段。
-  另两个未接线的 `key-hint-geom-e2e` / `stream-frames-dom-e2e` 不是漏，它们是**需要 `--home` 的手动取证驱动**
-  （缺参数即抛），进白名单并写明原因。
-- **辅助调用的失败理由现在分得清「连不上」与「模型出错」**（Gitea #214）。
-  实测起因：屏幕上「续写生成失败（详见控制台留痕）」，而真实原因是出口链路超时
-  （`OpenDesign transport failure: … connect ETIMEDOUT 104.21.45.58:443`，5 次、3 个会话）。
-  那句话用户做不了任何事。新增 `completion-network` / `network` 两个桶，文案改成
-  「连不上模型服务，这次没续写 / 没给建议」；判据认**错误码族**而不是某句报文（换 provider 不瞎）。
-  归一逻辑同时从客户端入口搬进纯模块 `src/client/failure-reason.ts`——搬之前谁都调不到它，
-  只能按拼法断言"桶名存在"，而这次真正会坏的是**顺序**（`ETIMEDOUT` 含 `time`，
-  排在通用 `timeout` 之后就串桶）。新闸 `scripts/failure-reason-smoke.mjs`：12 条报文（第一条是从
-  live 日志抄的真实失败）+ 顺序陷阱 + 「不许匹配 provider 名字」+ 怪输入不抛。
-- **新的幽灵画出来就解除失败摘要**（Gitea #214）。两个理由：①「为什么没建议」此刻已被解答，
-  继续挂着是噪声；② 摘要与键位提示都在同一个 `top:0` 盒子里（#212 那对叠字），解除之后不可能再撞。
-- **失败提示行有了开关 `showFailureNote`（默认开）**（Gitea #214 续单）。此前那行字与
-  `boxGlowEnabled` / `caretGlowEnabled` / `showKeyHint` 不同，**没有任何设置项管它**——
-  `EditableFields` 里含 fail 的键为 0，组件内部也没有 `Enabled` 判断，注册外层只有
-  `if (ctx.slots !== undefined)` 那一条能力检查。现在补齐对称性：关掉只藏屏幕上那行字，
-  `traceOnce('suggestion-failed')` 留在开关**之外**（诊断面与提示面是两件事，关掉提示不该
-  让人连日志都没有）；关掉时还会把**已经挂着**的那行摘掉——只"不记新的"会让人关了开关
-  仍看见上一次失败的提示，比不关更误导。默认 `true`：失败不可见是 #139/#174 花力气治过的病。
-- **跨代台账补第六列：输入区浮层槽位**（`npm run verify:overlay-slot`）。键位提示与失败提示
-  都画在宿主槽位 `conversation.input.overlay` 上，而矩阵里此前**没有任何一列**记录该槽是否
-  存在（核过 9 代次结果 JSON：`overlay` / `slot` / `conversation.input` 命中数全为 0）。
-  实测结论：九个代次**全部提供**该槽，0 个缺失 ⇒ 我原先"某代次不提供 ⇒ 提示静默不出现"的
-  假设不成立，这一列是**守卫**而不是补洞：将来内核去掉它，这里会 ❌，而不是让用户猜。
+- **Excluded project directories can be added to the current project in one click** (Gitea #227 follow-up). The input box also returns to two rows instead of being squeezed by the directory list.
+- **The directory cap and its over-limit copy are now independent** (Gitea #227). The message no longer borrows the prompt-length wording, and the cap is configurable on its own.
+- **Two hotness-table memory leaks fixed** (Gitea #152): the `lazy` heap grew without bound while the table was below its limit, and the stored table was wiped on restart. Non-fixed entries with `count<2` are now trimmed on flush; measured footprint per entry corrected from 230 B to 362 B.
+- **The hotness-table cap is configurable** (`hotnessMaxEntries`, default 2000). Lowering it now converges instead of trimming one entry per insert.
+- **Sessions with nobody present no longer call the model** (Gitea #227). New `llmExcludeCwd` skips them outright, saving a model round trip.
+- **Failure reasons now distinguish "cannot connect" from "model error"** (Gitea #214). The note also says where to look, replacing the old "see console traces" that pointed nowhere.
+- **Automatic completion cools down for 30s after repeated network failures** (Gitea #214 R4). The "generating" light goes out immediately instead of burning for the full 60s.
+- **Nothing touches the service after unload** (Gitea #218). This closes an async tail that could take the whole `dsh web` process down.
 
 ## [0.12.0] - 2026-11-30
 
