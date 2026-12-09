@@ -7,7 +7,8 @@
  * 1. **登记点漏一处**。这个键牵动 schema / Config / FlatConfig / flattenConfig /
  *    live-settings 键表 / 设置卡 / 客户端解析与使用点。漏任何一处的表现都是
  *    「设置页改了不生效」（#19 那个老形状），而它不会红在类型上——`Config` 的键是可选的。
- * 2. **默认值分叉**。默认必须是 `true`：失败不可见是 #139/#174 花力气治过的病，
+ * 2. **默认值分叉**。默认是 `false`（2026-12-09 按用户要求改为默认关闭；此前默认 `true`）。
+ *    改这个值时**四处必须同时改**，否则会出现「设置页显示关、实际默认开」那种分叉。历史背景：
  *    新开关绝不能把它默认关回去。四处默认值必须同值。
  * 3. **把诊断面一起关掉**。关掉开关只该藏屏幕上那行字；`traceOnce('suggestion-failed')`
  *    必须在开关**之外**。这条是反向对照——「顺手把 trace 也 gate 掉」看起来更整洁，
@@ -41,14 +42,14 @@ console.log('showFailureNote：登记点、默认值、以及「关掉只藏字�
 
 run('① 七处登记点都在', () => {
   const sites = [
-    ['src/index.ts', /showFailureNote: z\.boolean\(\)\.default\(true\)\.volatile\(\)/],
+    ['src/index.ts', /showFailureNote: z\.boolean\(\)\.default\(false\)\.volatile\(\)/],
     ['src/index.ts', /showFailureNote: Volatile<boolean>;/],
     ['src/generate.ts', /showFailureNote\?: Volatile<boolean> \| boolean;/],
     ['src/generate.ts', /^ {2}showFailureNote: boolean;$/m],
-    ['src/generate.ts', /showFailureNote: readVolatile\(config\.showFailureNote, true\)/],
+    ['src/generate.ts', /showFailureNote: readVolatile\(config\.showFailureNote, false\)/],
     ['src/live-settings.ts', /showFailureNote: BOOL,/],
     ['src/client/settings-card.tsx', /key: 'showFailureNote',/],
-    ['src/client/index.ts', /showFailureNote: typeof v\.showFailureNote === 'boolean' \? v\.showFailureNote : true,/],
+    ['src/client/index.ts', /showFailureNote: typeof v\.showFailureNote === 'boolean' \? v\.showFailureNote : false,/],
     ['src/client/index.ts', /if \(settings\.showFailureNote\) noteSuggestionFailure\(reason\);/],
   ];
   for (const [where, re] of sites) {
@@ -56,12 +57,12 @@ run('① 七处登记点都在', () => {
   }
 });
 
-run('② 默认值四处同值 = true（漏一处就是"设置页显示开、实际默认关"）', () => {
-  assert.match(read('src/index.ts'), /showFailureNote: z\.boolean\(\)\.default\(true\)/);
-  assert.match(read('src/generate.ts'), /showFailureNote: readVolatile\(config\.showFailureNote, true\)/);
+run('② 默认值四处同值 = false（漏一处就是"设置页显示关、实际默认开"）', () => {
+  assert.match(read('src/index.ts'), /showFailureNote: z\.boolean\(\)\.default\(false\)/);
+  assert.match(read('src/generate.ts'), /showFailureNote: readVolatile\(config\.showFailureNote, false\)/);
   const client = read('src/client/index.ts');
-  assert.match(client, /^ {4}showFailureNote: true,$/m, '客户端 boot 默认必须是 true');
-  assert.match(client, /v\.showFailureNote : true/, '实时值缺失时的兜底必须是 true');
+  assert.match(client, /^ {4}showFailureNote: false,$/m, '客户端 boot 默认必须是 false');
+  assert.match(client, /v\.showFailureNote : false/, '实时值缺失时的兜底必须是 false');
 });
 
 run('③ ★ 反向对照：留痕在开关之外（关掉只藏屏幕上那行字）', () => {
@@ -94,7 +95,7 @@ run('⑥ 两份 README 都写了这个可调项', () => {
   for (const f of ['README.md', 'README.en.md']) {
     const t = read(f);
     assert.ok(t.includes('showFailureNote'), `${f} 里没有 showFailureNote`);
-    assert.ok(/showFailureNote: true/.test(t), `${f} 的 patch.yml 示例里没有它`);
+    assert.ok(/showFailureNote: false/.test(t), `${f} 的 patch.yml 示例里没有它`);
   }
 });
 

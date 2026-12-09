@@ -315,7 +315,7 @@ export function flattenConfig(config: ResolvedPluginConfig): FlatConfig {
     caretGlowEnabled: readVolatile(config.caretGlowEnabled, false),
     boxGlowEnabled: readVolatile(config.boxGlowEnabled, false),
     showKeyHint: readVolatile(config.showKeyHint, false),
-    showFailureNote: readVolatile(config.showFailureNote, true),
+    showFailureNote: readVolatile(config.showFailureNote, false),
     acceptKey: readVolatile(config.acceptKey, 'Tab'),
     // 键位三兄弟。默认值与 `index.ts` 的 `.default()` **逐字同值**，也与
     // `src/client/accept-key.ts` 的 `DEFAULT_*` 常量同值（三处一致性由
