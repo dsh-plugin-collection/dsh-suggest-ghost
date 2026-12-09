@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.13.0-beta.0] - 2026-12-09
+
 ### 发布摘要
 
 - **feat** **「不生成建议的项目目录」现在能一键加入当前项目**（Gitea #227 续）：输入框也回到 2 行，不再被目录列表挤高。
