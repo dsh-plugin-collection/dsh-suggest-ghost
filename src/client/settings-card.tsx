@@ -904,7 +904,7 @@ const GHOST_STRINGS: Record<GhostLang, GhostStrings> = { zh: zhStrings, en: enSt
 
 /** 卡片组件 props：由槽位注册的 inject 提供。 */
 /**
- * 官方同源模型目录的一行（来自客户端服务 `ctx.modelDirectories`）。
+ * 官方同源模型目录的一行（新宿主 remote.models.catalog，旧宿主 remote.session.modelCatalog）。
  *
  * 与设置页的模型选择器**同一份数据**：`groups[].id` 就是 provider 路由 id、
  * `models[].id` 就是 model id（已核实官方代码里 `group.id === selection.provider`），
@@ -931,7 +931,7 @@ export interface SuggestGhostCardProps {
    *  详情页显示「在设置中显示」开关；设置页不显示。 */
   surface?: 'detail' | 'settings';
   /**
-   * 官方模型目录读取器（`ctx.modelDirectories` 适配）。**优先于**自建 HTTP 目录：
+   * 官方模型目录读取器。**优先于**自建 HTTP 目录：
    * 与设置页同一份数据、含每模型 efforts、且不需要那条不经鉴权的路由。
    * 返回 null / 抛错 ⇒ 退回 HTTP 目录；HTTP 也拿不到 ⇒ 退回文本框。
    */
@@ -1704,7 +1704,7 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
   const CATALOG_PATH = MODEL_OPTIONS_PATH;
   const [catalogProviders, setCatalogProviders] = useState<readonly { id: string; name: string }[]>([]);
   const [catalogModels, setCatalogModels] = useState<Record<string, readonly { id: string; name: string }[]>>({});
-  const [catalogUnavailable, setCatalogUnavailable] = useState(false);
+  const [httpUnavailable, setHttpUnavailable] = useState(false);
   /**
    * 档位为何退化（只在**已选定 provider+model** 时有意义）：
    * - `stale`：宿主答的是 providers 载荷 ⇒ 这台宿主还没有档位分支（需重启，#120）
@@ -1717,7 +1717,7 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
     efforts: readonly { id: string; name: string; description?: string }[];
     defaultEffort?: string;
   }>>({});
-  // 官方目录是**异步加载**的（服务构造时 load，完成后 store 才变）⇒ 订阅它，变化就重渲染。
+  // 官方目录异步加载，可能比 HTTP 回退晚到。只缓存 HTTP 结果，渲染时优先读官方目录。
   const [, bumpCatalog] = useState(0);
   useEffect(() => {
     if (typeof modelCatalogSubscribe !== 'function') return undefined;
@@ -1725,7 +1725,7 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
   }, [modelCatalogSubscribe]);
   const providerValue = fieldValue('provider');
   /**
-   * 官方同源目录（`ctx.modelDirectories`）。三个目录查询**都优先用它**：
+   * 官方同源目录。三个目录查询**都优先用它**：
    * provider 列表、model 列表、每个模型的 efforts —— 一处数据源，三处复用。
    * 读不到（老内核 / 服务未挂）时全部退回自建 HTTP 目录。
    */
@@ -1735,34 +1735,32 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
       return Array.isArray(groups) && groups.length > 0 ? groups : [];
     } catch { return []; }
   })();
-  const officialProviders = officialGroups.map((g) => ({ id: g.id, name: g.name }));
-  const officialModelsOf = (provider: string): readonly { id: string; name: string }[] =>
-    (officialGroups.find((g) => g.id === provider)?.models ?? []).map((m) => ({ id: m.id, name: m.name }));
+  const hasOfficial = officialGroups.length > 0;
+  const catalogUnavailable = !hasOfficial && httpUnavailable;
+  const officialModels = officialGroups.find((g) => g.id === (providerValue ?? '').trim())?.models;
   useEffect(() => {
+    if (hasOfficial) return;
     let cancelled = false;
     void (async () => {
-      if (officialProviders.length > 0) { setCatalogProviders(officialProviders); return; }
       try {
         const res = await fetch(CATALOG_PATH, { method: 'GET' });
-        if (!res.ok) { setCatalogUnavailable(true); return; }
+        if (!res.ok) { if (!cancelled) setHttpUnavailable(true); return; }
         const body = await res.json() as { providers?: unknown };
         const rows = Array.isArray(body.providers) ? body.providers as { id: string; name: string }[] : [];
         if (cancelled) return;
         // 空目录按"不可用"处理：没有可选项的下拉框只会让人以为"这个部署没有模型"，
         // 而事实更可能是宿主侧没接上 —— 退化成文本框至少不撒谎。
         setCatalogProviders(rows);
-        setCatalogUnavailable(rows.length === 0);
+        setHttpUnavailable(rows.length === 0);
       } catch {
-        if (!cancelled) setCatalogUnavailable(true);
+        if (!cancelled) setHttpUnavailable(true);
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [hasOfficial]);
   useEffect(() => {
     const provider = (providerValue ?? '').trim();
-    if (provider === '' || catalogUnavailable || catalogModels[provider] !== undefined) return;
-    const fromOfficial = officialModelsOf(provider);
-    if (fromOfficial.length > 0) { setCatalogModels(prev => ({ ...prev, [provider]: [...fromOfficial] })); return; }
+    if (provider === '' || catalogUnavailable || officialModels?.length || catalogModels[provider] !== undefined) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -1777,28 +1775,20 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
       } catch { /* 拉不到：该 provider 下只剩"当前值"可选项，不阻塞保存 */ }
     })();
     return () => { cancelled = true; };
-  }, [providerValue, catalogUnavailable]);
+  }, [providerValue, catalogUnavailable, officialModels]);
   const modelValue = fieldValue('model');
+  const officialReasoning = officialModels?.find((m) => m.id === (modelValue ?? '').trim())?.reasoning;
   // 档位：provider 与 model 都选定才拉一次（懒加载）；拿不到 ⇒ 该字段退化成文本框。
   useEffect(() => {
     const provider = (providerValue ?? '').trim();
     const model = (modelValue ?? '').trim();
     if (provider === '' || model === '' || catalogUnavailable) return;
     const key = `${provider}|${model}`;
-    if (catalogEfforts[key] !== undefined) return;
-    const officialReasoning = officialGroups
-      .find((g) => g.id === provider)?.models.find((m) => m.id === model)?.reasoning;
     if (officialReasoning !== undefined) {
-      const list = Array.isArray(officialReasoning.efforts) ? officialReasoning.efforts : [];
-      setEffortFallback(list.length === 0 ? 'empty' : null);
-      if (list.length > 0) {
-        setCatalogEfforts(prev => ({ ...prev, [key]: {
-          efforts: list.map((e) => ({ id: e.id, name: e.name, description: e.description })),
-          defaultEffort: typeof officialReasoning.defaultEffort === 'string' ? officialReasoning.defaultEffort : undefined,
-        } }));
-      }
+      setEffortFallback(officialReasoning.efforts?.length ? null : 'empty');
       return;
     }
+    if (catalogEfforts[key] !== undefined) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -1823,7 +1813,7 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
       } catch { /* 拉不到：保持文本框 */ }
     })();
     return () => { cancelled = true; };
-  }, [providerValue, modelValue, catalogUnavailable, catalogEfforts]);
+  }, [providerValue, modelValue, catalogUnavailable, catalogEfforts, officialReasoning]);
   /** 目录型下拉框的选项：目录 + 当前值（不在目录里时补一条，绝不静默丢）。 */
   const catalogOptions = (
     which: 'providers' | 'models' | 'efforts',
@@ -1832,13 +1822,14 @@ export function SuggestGhostCard({ scope, locale, surface, modelCatalog, modelCa
     const provider = (providerValue ?? '').trim();
     const model = (modelValue ?? '').trim();
     const effortKey = `${provider}|${model}`;
+    const reasoning = officialReasoning ?? catalogEfforts[effortKey];
     const rows: readonly { id: string; name: string; description?: string }[] = which === 'providers'
-      ? catalogProviders
+      ? (hasOfficial ? officialGroups : catalogProviders)
       : which === 'models'
-        ? (catalogModels[provider] ?? [])
-        : (catalogEfforts[effortKey]?.efforts ?? []);
+        ? (officialModels?.length ? officialModels : catalogModels[provider] ?? [])
+        : (reasoning?.efforts ?? []);
     const current = currentValue;
-    const defaultEffort = which === 'efforts' ? catalogEfforts[effortKey]?.defaultEffort : undefined;
+    const defaultEffort = which === 'efforts' ? reasoning?.defaultEffort : undefined;
     const out = rows.map((r) => {
       const base = r.name === r.id ? r.id : `${r.id} — ${r.name}`;
       const desc = typeof r.description === 'string' ? ` · ${r.description}` : '';

@@ -12,8 +12,8 @@ import {
   ReasoningEffortId,
 } from '@deepseek-ai/dsh-llm';
 import type { FinishReason, GenerateOptions, Message, StreamChunk } from '@deepseek-ai/dsh-llm';
-import type { Session } from '@deepseek-ai/dsh-session';
-import { deriveEventMessage } from '@deepseek-ai/dsh-session/surface';
+// 根入口在新旧宿主均导出此函数；0.2.3-alpha.4 起不再导出 /surface。
+import { deriveEventMessage, type Session } from '@deepseek-ai/dsh-session';
 import { deadline, MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout';
 import { PROJECTION_KEY } from './domain.js';
 import type { SuggestGhostSuggested } from './domain.js';
