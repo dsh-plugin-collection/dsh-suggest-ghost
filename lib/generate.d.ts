@@ -7,7 +7,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { Volatile } from '@deepseek-ai/cosmokit';
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm';
 import type { StreamChunk } from '@deepseek-ai/dsh-llm';
-import type { Session } from '@deepseek-ai/dsh-session';
+import { type Session } from '@deepseek-ai/dsh-session';
 import { PROJECTION_KEY } from './domain.js';
 import type { SuggestGhostSuggested } from './domain.js';
 import type { PromptSource } from './prompt-override.js';

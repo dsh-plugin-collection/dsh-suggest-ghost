@@ -203,7 +203,7 @@ try {
   // profile 必须交给**内核自己的** initProfile 初始化：它写 profile/package.json、
   // cordis.patch.yml、pnpm-workspace.yaml（且逐代次形状不同，手写会漂）。
   // 但它**不写** cordis.yml，而那正是 include 插件要找的根配置——补一行 空数组。
-  try { boot.initProfile?.(profile, ['@deepseek-ai/dsh-base']); } catch { /* 个别代次无此导出，下面兜底 */ }
+  try { boot.initProfile?.(profile, ['@deepseek-ai/dsh-base', 'dsh-suggest-ghost']); } catch { /* 个别代次无此导出，下面兜底 */ }
   if (!existsSync(rootConfig)) writeFileSync(rootConfig, '[]\n');
   const layers = [
     join(root, 'node_modules', '@deepseek-ai', 'dsh-base', 'cordis.patch.yml'),
@@ -212,19 +212,22 @@ try {
   ];
   const patches = layers.flatMap((f) => existsSync(f) ? boot.loadOverlayPatches('dsh-ghost-xkernel', f) : []);
   const ctx = await boot.boot('dsh-ghost-xkernel', rootConfig, patches, (c) => {
-    c.provide('profileContext', { name: 'x', dir: profile, patchPath: join(profile, 'cordis.patch.yml'), installAnchor: root, startedBundles: [], cwd: home, home, overlays: [] });
+    c.provide('profileContext', { name: 'x', dir: profile, patchPath: join(profile, 'cordis.patch.yml'), installAnchor: root, startedBundles: [], cwd: home, home, overlays: [], overlayPaths: [off] });
   });
   if (!ctx.agents) throw new Error('没有 ctx.agents（AgentRegistry 未装配）');
 
   const svc = ctx.get?.('sessionProjections') ?? null;
-  const regs = svc?.registrations;
+  // 0.3.0-alpha.1 将状态交给 sessionData，投影视图注册表改名为 viewCells。
+  const regs = svc?.registrations ?? svc?.viewCells;
   const unit = regs instanceof Map ? regs.get(projectionKey) : undefined;
-  const def = unit?.def ?? null;
+  const def = unit?.refs === 0 ? null : unit?.def ?? null;
   if (def) {
     const hasTopView = typeof def.view === 'function';
     const hasWireView = typeof def.wire?.view === 'function';
     const hasSchema = !!def.schema;
-    const hasStateSchema = !!def.stateSchema;
+    // 0.3 将 stateSchema 和 wire.view 分开存储；两个注册都必须活跃且版本一致。
+    const state = svc?.viewCells === regs ? ctx.get('sessionData')?.states?.entries?.get(projectionKey) : unit;
+    const hasStateSchema = !!state?.def?.stateSchema && state.refs !== 0 && state.def.stateVersion === def.stateVersion;
     result.registered = { key: projectionKey, found: true, registrationCount: regs.size };
     result.shapes = {
       hasTopView, hasWireView, hasSchema, hasStateSchema,
@@ -236,7 +239,7 @@ try {
     result.registered = {
       key: projectionKey, found: false,
       registrationCount: regs instanceof Map ? regs.size : null,
-      reason: regs instanceof Map ? 'registrations 里没有该 key' : 'sessionProjections.registrations 不是 Map（可能未组合）',
+      reason: regs instanceof Map ? '没有该 key 的活跃投影' : 'sessionProjections 注册表不是 Map（可能未组合）',
     };
   }
   // ── 判据 4：设置面（本单新增：五个键位里三个是新 volatile 配置项）──────────
@@ -303,15 +306,15 @@ try {
     // (c) 读回 + 插件自己的实时合并层
     let merged = null, mergeErr = null;
     try {
-      const ls = await import(pathToFileURL(join(pluginRoot, 'lib', 'live-settings.js')).href);
-      const gen = await import(pathToFileURL(join(pluginRoot, 'lib', 'generate.js')).href);
-      const picked = typeof ls.pickLiveSettings === 'function' ? ls.pickLiveSettings(desc1, NS) : null;
+      const ls = await import(pathToFileURL(join(thisPlugin, 'lib', 'live-settings.js')).href);
+      const settings = await import(pathToFileURL(join(thisPlugin, 'lib', 'settings.js')).href);
+      const picked = ls.pickLiveSettings(val1);
       merged = {
         pickedKeys: picked ? Object.keys(picked) : null,
         hasNewKeys: picked ? NEW_KEYS.filter((k) => Object.hasOwn(picked, k)) : [],
       };
-      if (picked && typeof gen.mergeLiveConfig === 'function') {
-        const eff = gen.mergeLiveConfig({ provider: '', model: '' }, picked);
+      if (picked) {
+        const eff = settings.mergeLiveConfig({ provider: '', model: '' }, picked);
         merged.after = {
           localAcceptKey: eff.localAcceptKey, wordAcceptKey: eff.wordAcceptKey,
           dismissKey: eff.dismissKey,

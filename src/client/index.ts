@@ -118,7 +118,7 @@ import type { PendingStyleSettings } from './pending-indicator.js';
 import { shouldFollowHostFalse, startPending, tickPending } from './pending-clock.js';
 import type { PendingState } from './pending-clock.js';
 
-/** 宿主 `session.modelCatalog()` 的原始行（只声明要读的字段）。 */
+/** 宿主模型目录的原始行（只声明要读的字段）。 */
 interface RawModelCatalogModel {
   readonly id?: unknown; readonly name?: unknown;
   readonly reasoning?: {
@@ -155,19 +155,73 @@ function mapOfficialGroups(groups: readonly RawModelCatalogGroup[] | undefined):
   return out;
 }
 
-/** 官方目录缓存；加载完成前为 null。 */
-let officialGroups: OfficialModelGroup[] | null = null;
-/** 目录规模诊断（直接显示在卡片上，省得用户去开 Console）：`groups/models/withReasoning`。 */
-let officialCatalogDiag: string | null = null;
-/** 正在加载中（防重复请求）。 */
-let officialCatalogInflight: Promise<void> | null = null;
-/** 官方目录读取器；未挂上时为 null。 */
-let officialCatalogReader: (() => readonly OfficialModelGroup[] | null) | null = null;
-/** 触发一次加载（卡片读不到时会催一次）。 */
-let officialCatalogLoader: (() => void) | null = null;
+type CatalogRequest = () => Promise<{ ok?: boolean; value?: { groups?: readonly RawModelCatalogGroup[] } }>;
 
-/** 目录加载/刷新后通知卡片重渲染（`store.subscribe` 的转发器）；未挂上时为 null。 */
-let officialCatalogListener: (() => void) | null = null;
+/** 0.2.3-alpha.4 起目录迁到 remote.models。两个服务分别可选，不能阻塞幽灵输入。 */
+function bindModelCatalog(ctx: Context) {
+  const listeners = new Set<() => void>();
+  const requests: { models?: CatalogRequest; session?: CatalogRequest } = {};
+  let groups: OfficialModelGroup[] | null = null;
+  let officialCatalogDiag: string | null = null;
+  let pending: CatalogRequest | undefined;
+  const current = () => requests.models ?? requests.session;
+  const load = async (): Promise<void> => {
+    const request = current();
+    if (!request || request === pending || groups !== null) return;
+    pending = request;
+    try {
+      const response = await request();
+      if (request !== current()) return; // 服务切换或卸载后，丢弃旧请求。
+      if (response?.ok !== true) {
+        officialCatalogDiag = `宿主未返回目录（ok=${String(response?.ok)}）`;
+        return;
+      }
+      groups = mapOfficialGroups(response.value?.groups);
+      const models = groups.flatMap((g) => g.models);
+      officialCatalogDiag = `${groups.length} 组 / ${models.length} 模型 / 其中 ${models.filter((m) => m.reasoning !== undefined).length} 个带档位`;
+    } catch (error: unknown) {
+      if (request === current()) officialCatalogDiag = `调用失败：${String((error as Error)?.message ?? error).slice(0, 60)}`;
+    } finally {
+      if (pending === request) pending = undefined;
+      if (request === current()) for (const notify of listeners) notify();
+    }
+  };
+  const reset = () => {
+    groups = null;
+    officialCatalogDiag = null;
+    for (const notify of listeners) notify();
+    if (listeners.size) void load();
+  };
+  const bind = (scope: Context, key: keyof typeof requests, request: CatalogRequest): void => {
+    const before = current();
+    requests[key] = request;
+    if (before !== current()) reset();
+    scope.effect(() => () => {
+      if (requests[key] !== request) return;
+      const wasActive = current() === request;
+      delete requests[key];
+      if (wasActive) reset();
+    });
+  };
+  ctx.inject(['remote.models'], (scope) => {
+    const face = (scope.get('remote') as { models?: { catalog?: CatalogRequest } } | undefined)?.models;
+    if (typeof face?.catalog === 'function') bind(scope, 'models', face.catalog.bind(face));
+  });
+  ctx.inject(['remote.session'], (scope) => {
+    const face = (scope.get('remote') as { session?: { modelCatalog?: CatalogRequest } } | undefined)?.session;
+    if (typeof face?.modelCatalog === 'function') bind(scope, 'session', face.modelCatalog.bind(face));
+  });
+  return {
+    modelCatalog: () => groups,
+    modelCatalogDiag: () => officialCatalogDiag,
+    modelCatalogSubscribe: (listener: () => void) => {
+      listeners.add(listener);
+      void load();
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
+
 import type { PluginSettingsScope } from './settings-scope.js';
 import { resolveGhostLang, type GhostLang, type LocaleFaceLike } from './ghost-lang.js';
 import { KeyHintBarSlot, type KeyHintInput } from './key-hint-bar.js';
@@ -4027,6 +4081,7 @@ function applyBody(ctx: Context): void {
   // 注意：configForms 不在顶层 inject，用嵌套 ctx.inject 按需等待（与 later 插件一致）。
   // 必须在提前返回之前注册，否则 remote.settings 缺失时卡片不会显示。
   const ENTRY_ID = 'suggest-ghost';
+  const catalog = bindModelCatalog(ctx);
   // 必须用 ctx.slots（不是 ctx.get('slots')），两者在 0.2.0 中是不同的对象。
   // later 插件直接用 ctx.slots.inject / ctx.slots.register 才能正确注册到宿主。
   // key 必须是**插件包名**（dsh-suggest-ghost）：宿主按
@@ -4057,12 +4112,7 @@ function applyBody(ctx: Context): void {
                     requestSessionCwd();
                     return settings.sessionCwd ?? null;
                   },
-                  modelCatalog: () => officialCatalogReader?.() ?? null,
-                  modelCatalogDiag: () => officialCatalogDiag,
-                  modelCatalogSubscribe: (listener: () => void) => {
-                    officialCatalogListener = listener;
-                    return () => { if (officialCatalogListener === listener) officialCatalogListener = null; };
-                  },
+                  ...catalog,
                 }),
               }, SuggestGhostCard),
             ),
@@ -4199,89 +4249,10 @@ function applyBody(ctx: Context): void {
                     requestSessionCwd();
                     return settings.sessionCwd ?? null;
                   },
-      modelCatalog: () => officialCatalogReader?.() ?? null,
-      modelCatalogDiag: () => officialCatalogDiag,
-      modelCatalogSubscribe: (listener: () => void) => { officialCatalogListener = listener; return () => { if (officialCatalogListener === listener) officialCatalogListener = null; }; },
+      ...catalog,
     }),
   }, SuggestGhostCard));
-  // ── 官方同源模型目录（#116 后续）：优先于自建 HTTP 目录 ─────────────────
-  //
-  // 数据在 `ctx.modelDirectories` 这个客户端服务里，**真正的读取点是 `catalog.store`**：
-  //   svc.catalog.store.getSnapshot() → { value: { groups: [{id,name,models:[{id,name,reasoning}]}] } | null }
-  // `groups[].id` 就是 provider 路由 id、`models[].id` 就是 model id（官方 `group.id === selection.provider`），
-  // `models[].reasoning` 带 efforts/defaultEffort。服务构造时已 `catalog.load()`，加载完成后 `store` 会变。
-  //
-  // ⚠️ 我第一版读的是 `service.value` —— 服务对象上**没有**这个属性，所以永远拿到 null
-  //    ⇒ 悄悄退化到自建路由 ⇒ 档位恒空。这是"按猜的接口写代码"的代价。
-    // ── 官方同源模型目录：直接调宿主 `remote.session.modelCatalog()` ────────────
-  //
-  // 官方模型选择器用的就是这条（`dsh-client-ui-model-selection` → `ctx.remote.session.modelCatalog()`），
-  // 返回 { ok, value: { groups: [{ id, name, models: [{ id, name, reasoning }] }] } }：
-  // groups[].id = provider 路由 id、models[].id = model id、models[].reasoning = { efforts, defaultEffort }。
-  //
-  // 为什么不注入 `ctx.modelDirectories`：那是另一个插件注册的客户端服务，在本卡的 fibre 里拿不到
-  // （注入回调根本不执行 ⇒ 连一行日志都没有，我为此白等一轮）。直调宿主方法少一层依赖、少一个失败模式。
-  {
-    // ⚠️ 必须**动态**注入 `remote.session` 这个能力面：
-    //   ① 我们模块级的 inject 里没有它（只有 remote.settings）⇒ `remote.session` 根本没挂上，
-    //      之前那条"直调"永远拿不到方法；官方 picker 的静态 inject 里有 "remote.session"。
-    //   ② 但不能加进模块级 inject —— 老内核可能没这个面，会**把整个插件 park 死**（#116 的教训）。
-    //      cordis 的 `ctx.inject([...], cb)` 是可选依赖，拿不到就不执行，插件照常跑。
-    ctx.inject(['remote.session'], (sessionScope) => {
-      const remoteRoot = (sessionScope.get('remote') ?? remoteOf(ctx)) as unknown as {
-        session?: { modelCatalog?: () => Promise<{ ok?: boolean; value?: { groups?: readonly RawModelCatalogGroup[] } }> };
-      };
-      const sessionFace = remoteRoot?.session;
-      const call = sessionFace?.modelCatalog;
-      officialCatalogLoader = (): void => {
-        if (officialCatalogInflight !== null) return;
-        if (typeof call !== 'function') {
-          officialCatalogDiag = '该版本未暴露 remote.session.modelCatalog';
-          console.info('[dsh-suggest-ghost] modelCatalog: remote.session.modelCatalog unavailable');
-          return;
-        }
-        officialCatalogInflight = (async () => {
-          try {
-            const response = await call.call(sessionFace);
-            if (response?.ok !== true) {
-              officialCatalogDiag = `宿主未返回目录（ok=${String(response?.ok)}）`;
-              console.info(`[dsh-suggest-ghost] modelCatalog: ${officialCatalogDiag}`);
-              return;
-            }
-            const groups = mapOfficialGroups(response.value?.groups);
-            officialGroups = groups;
-            const withReasoning = groups.reduce((n, g) => n + g.models.filter((m: OfficialModelGroup['models'][number]) => m.reasoning !== undefined).length, 0);
-            officialCatalogDiag = `${groups.length} 组 / ${groups.reduce((n, g) => n + g.models.length, 0)} 模型 / 其中 ${withReasoning} 个带档位`;
-            console.info(`[dsh-suggest-ghost] modelCatalog: ${officialCatalogDiag}`);
-            officialCatalogListener?.();
-          } catch (error: unknown) {
-            // catch 分支也必须写诊断：此前只打 console ⇒ 界面上"什么都没有"，
-            // 于是分不清"没数据"和"调用抛错"（我们为此多绕了一轮）。
-            officialCatalogDiag = `调用失败：${String((error as Error)?.message ?? error).slice(0, 60)}`;
-            console.info(`[dsh-suggest-ghost] modelCatalog failed: ${officialCatalogDiag}`);
-          } finally {
-            officialCatalogInflight = null;
-          }
-        })();
-      };
-      officialCatalogLoader();
-      ctx.effect(() => () => {
-        officialCatalogReader = null;
-        officialCatalogLoader = null;
-        officialCatalogListener = null;
-        officialGroups = null;
-        officialCatalogDiag = null;
-      });
-    });
-    officialCatalogReader = () => (officialGroups !== null ? officialGroups : (officialCatalogLoader?.(), null));
-    ctx.effect(() => () => {
-      officialCatalogReader = null;
-      officialCatalogLoader = null;
-      officialCatalogListener = null;
-      officialGroups = null;
-      officialCatalogDiag = null;
-    });
-  };  if (typeof disposeSection === 'function') {
+  if (typeof disposeSection === 'function') {
     ctx.effect(() => () => {
       disposeSection();
       cardScope.dispose();

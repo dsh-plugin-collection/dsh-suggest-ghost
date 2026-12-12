@@ -174,13 +174,14 @@ Both images are the real render of this card on a real host (DSH 0.2.2-rc.1), an
 | `0.1.7-rc.1` / `0.1.7-rc.2` | supported |
 | `0.2.0-rc.2` / `0.2.1-rc.2` | supported |
 | `0.2.2-alpha.2` / `0.2.2-rc.1` / `0.2.2-rc.5` | supported |
+| `0.2.3-alpha.2` through `0.2.3-alpha.4` / `0.3.0-alpha.1` | loading, projection registration and settings round-trip verified; no live model turn |
 
-Declared in `package.json` as `engines.dsh`: `>=0.1.2-rc.1 <0.2.0-0 || >=0.2.0-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0`; Node needs `^22.19 || >=24`.
+See `engines.dsh` in `package.json` for the full range. Node needs `^22.19 || >=24`.
 
 Two boundaries:
 
 - **`0.1.1-rc.2` is not supported.** Its front end does not provide the settings service this plugin depends on, so it would install and never activate.
-- **`0.2.3-alpha.*` is out of scope** (the `engines.dsh` upper bound is `<0.2.3-0`). Once `0.2.2` ships it falls inside the range automatically.
+- **`0.2.3-alpha.1` is excluded**: the isolated installation lacked the Cordis `EntryValidationError` export needed at boot. Only the tested `0.3.0-alpha.1` is admitted from the 0.3 line.
 
 One visible difference:
 

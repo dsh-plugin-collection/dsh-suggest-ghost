@@ -258,6 +258,16 @@ export const KERNEL_GENERATIONS = [
       '`docs/cross-kernel-shots/0.2.2-rc.5-ui-ghost.png`）。六面齐（详见 FINDINGS §22.8）。' +
       '本代是 rc：**不构成对 0.2.2 正式版的承诺**。',
   },
+  ...[
+    ['0.2.3-alpha.2', 351],
+    ['0.2.3-alpha.3', 368],
+    ['0.2.3-alpha.4', 381],
+    ['0.3.0-alpha.1', 390],
+  ].map(([id, observedEntries]) => ({
+    id, observedEntries, bootModel: 'app-boot', hasAppBoot: true, hasDshBase: true,
+    peerRange: id === '0.3.0-alpha.1' ? id : '^0.2.3-alpha.2',
+    notes: '隔离 profile 验证准入、装配、投影注册与键位设置读写；不含真实模型回合。',
+  })),
 ];
 
 /** 只要 id 的纯字符串数组（顺序与 KERNEL_GENERATIONS 一致，供 --versions 校验与遍历用）。 */

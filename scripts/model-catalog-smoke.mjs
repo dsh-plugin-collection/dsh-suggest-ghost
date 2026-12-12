@@ -302,5 +302,55 @@ await check('4d 访问记录：档位分支只碰 efforts，不碰 providers/mod
   assert.deepEqual(JSON.parse(box.body).efforts.map((e) => e.id), ['low']);
 });
 
+// 直接从发布产物拿详情页 props。设置侧栏默认隐藏，此时目录也必须可用。
+function detailCatalog(remote) {
+  let client, card;
+  const win = { __ModuleLoader__: { load(def) { client = def.factory(() => ({})); } } };
+  const doc = { head: { appendChild() {} }, createElement: () => ({ dataset: {}, style: {} }) };
+  new Function('window', 'document', 'localStorage', readFileSync('lib/client.js', 'utf8'))(
+    win, doc, { getItem: () => null },
+  );
+  const services = {
+    remote, sessions: {},
+    configForms: { get: () => ({}), whileServed: (_, fn) => fn() },
+  };
+  const ctx = {
+    get: (key) => services[key],
+    inject([key], fn) {
+      if (key === 'configForms' || remote[key.split('.')[1]]) fn(ctx);
+    },
+    effect(fn, name) { if (name === 'dsh-suggest-ghost: plugins-page card') fn(); },
+    slots: {
+      inject: (_, fn) => fn(),
+      register(entry) { if (entry.name === 'plugins.bundle.config') card = entry.inject(); },
+    },
+  };
+  client.apply(ctx);
+  return card;
+}
+
+for (const modern of [false, true]) {
+  await check(`5 详情页读取 ${modern ? 'models.catalog' : 'session.modelCatalog'}，共享请求并保留档位`, async () => {
+    const calls = [];
+    const catalog = async (id) => {
+      calls.push(id);
+      const models = [{ id: 'm', reasoning: { efforts: [{ id: 'low' }] } }];
+      return { ok: true, value: { groups: [{ id, models }] } };
+    };
+    const card = detailCatalog({
+      session: { modelCatalog: () => catalog('old') },
+      ...(modern ? { models: { catalog: () => catalog('new') } } : {}),
+    });
+    let updates = 0;
+    const off = card.modelCatalogSubscribe(() => updates++);
+    card.modelCatalogSubscribe(() => updates++);
+    off();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, [modern ? 'new' : 'old']);
+    assert.equal(updates, 1);
+    assert.equal(card.modelCatalog()[0].models[0].reasoning.efforts[0].id, 'low');
+  });
+}
+
 console.log(`\n${failed === 0 ? '✅' : '❌'} model-catalog-smoke: ${failed === 0 ? '目录路由判据全过（构造性安全口径）' : `${failed} 项失败`}`);
 process.exit(failed === 0 ? 0 : 1);
