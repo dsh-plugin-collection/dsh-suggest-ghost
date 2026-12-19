@@ -57,6 +57,12 @@ import { shouldYieldKey } from './yield-key.js';
 import { alignCompletion, decideCompletionReuse, decideLlmForm, hasUserDraft } from './completion-align.js';
 import { buildOpsPayload, createSeqSource } from './ops-envelope.js';
 import { nextAcceptChunk } from './chunk.js';
+import {
+  canReusePaintedOverlay,
+  retainedAfterPush,
+  selectDisplayedSuggestion,
+  type RetainedOwnSuggestion,
+} from './ghost-visibility.js';
 import { overlayGeometry } from './overlay-geometry.js';
 import {
   anchorMovedBeyond,
@@ -2194,6 +2200,8 @@ function applyBody(ctx: Context): void {
     historySessionId: cached.historySessionId ?? null,
     suggestionSessionId: cached.suggestionSessionId ?? null,
   };
+  type PushedSuggestion = NonNullable<typeof settings.suggestion>;
+  let retainedOwnSuggestion: RetainedOwnSuggestion<PushedSuggestion, FrameHint> | null = null;
 
   /**
    * 设置版本号：每次 applySettings 实际替换 settings 时递增。
@@ -2262,6 +2270,7 @@ function applyBody(ctx: Context): void {
     const input = conversation.input.for(actx);
     if (input === undefined) return;
     lastSessionId = id;
+    if (retainedOwnSuggestion !== null && retainedOwnSuggestion.sessionId !== id) retainedOwnSuggestion = null;
     bound = {
       session: session as unknown as ObservableSnapshot<unknown>,
       input: input as unknown as InputFaceLike,
@@ -2289,7 +2298,8 @@ function applyBody(ctx: Context): void {
     base: DraftSnapshot | null;
   } => {
     // 双模式禁用：直接返回，跳过快照读取（续写开启且有载荷时不能早退）
-    if (!settings.historyEnabled && settings.suggestion === null
+    const hasRetained = retainedOwnSuggestion !== null && retainedOwnSuggestion.sessionId === currentId;
+    if (!settings.historyEnabled && settings.suggestion === null && !hasRetained
       && (!settings.inlineEnabled || settings.completion === null)) return { content: null, key: null, base: null };
     if (bound === null) return { content: null, key: null, base: null };
     if (composing) return { content: null, key: null, base: null }; // IME 组词中：组合预览与幽灵后缀重叠，抑制显示
@@ -2518,26 +2528,34 @@ function applyBody(ctx: Context): void {
         pending: false,
       };
     }
-    const suggestion = settings.suggestion;
-    if (suggestion === null || suggestion === undefined) return null;
-    const ownerMismatch = settings.suggestionSessionId !== null
-      && settings.suggestionSessionId !== currentId;
-    const stale = snapshot.running || ownerMismatch;
-    if (stale) {
-      // 只在「因归属被藏」这一支计数：running 那一支是另一回事（回合还在跑）。
-      // 纯观测，判据本身一字未改。
-      if (!snapshot.running && ownerMismatch) pushCellStats.ownerHidden += 1;
+    // The host broadcasts one global `_push` cell, so another session can
+    // replace it while this session already received its own suggestion.
+    // Prefer a fresh own broadcast, otherwise keep drawing our retained own
+    // payload (or hide if we have none). Retained frames/pending travel with
+    // the cached payload so acceptance still checks the correct frame.
+    const display = selectDisplayedSuggestion({
+      currentId,
+      globalSuggestion: settings.suggestion,
+      globalOwner: settings.suggestionSessionId,
+      globalFrame: settings.suggestionFrame,
+      globalPending: settings.regenPending,
+      retained: retainedOwnSuggestion,
+    });
+    const suggestion = display.suggestion;
+    if (suggestion === null) {
+      if (!snapshot.running && display.foreignOwned) pushCellStats.ownerHidden += 1;
       return null;
     }
+    if (snapshot.running) return null;
     pushCellStats.llmGhostOffered += 1;
     // 帧提示随内容一起交给采纳链（#38）：provisional 帧可以显示，但不许采纳。
     return {
       kind: 'llm',
       text: suggestion.text,
       acceptKey: suggestion.acceptKey,
-      frame: settings.suggestionFrame,
+      frame: display.frame!,
       // #127：宿主在途 ⇒ 这条是旧的。**不在途时不带这个位**，让 key 与既有缓存逐字不变。
-      pending: settings.regenPending,
+      pending: display.pending,
     };
   };
 
@@ -2674,6 +2692,16 @@ function applyBody(ctx: Context): void {
       pendingStyleOf(settings),
       pendingLitNow(currentId, bound === null ? '' : readDraftSnapshot(bound.input.state.getSnapshot()).draft),
     );
+    // A new turn invalidates the cached suggestion before its replacement
+    // arrives. Clear it when running is observed; a failed/empty generation
+    // then cannot resurrect the previous turn's text.
+    if (
+      currentId !== undefined
+      && bound !== null
+      && (bound.session.getSnapshot() as { running: boolean }).running === true
+      && retainedOwnSuggestion !== null
+      && retainedOwnSuggestion.sessionId === currentId
+    ) retainedOwnSuggestion = null;
     // 幽灵内容先于续写调度计算：调度策略需要「当前幽灵形态」作为入参（`inline`
     // 意味着这份草稿的续写已经显示在屏幕上，不必再问一次）。ghostContent() 是
     // 纯读取 + 结果缓存，挪到前面没有副作用，也让下面的分支复用同一份结果。
@@ -2710,7 +2738,10 @@ function applyBody(ctx: Context): void {
       setKeyHint(null); // 同上一条：没有可显示的键位说明，就不许留着一行旧的
       return;
     }
-    if (shown !== null && shown.key === key) return; // 无变化
+    // `attach()` detaches a replaced composer, which clears GhostOverlay.painted
+    // but not the outer `shown` cache. Reusing that cache while detached leaves
+    // the overlay display:none forever; only skip when it is still painted.
+    if (canReusePaintedOverlay(shown?.key, key, overlay.isPainted)) return; // 无变化且仍已绘制
     // 输入框在帧首已经解析过（见 `composerNow`）；这里直接用同一份，不重复查询。
     if (composerNow === null) {
       setKeyHint(null); // 输入框都没挂上，提示行更不该独自留在屏幕上
@@ -3480,6 +3511,13 @@ function applyBody(ctx: Context): void {
           }
           // 建议在场且不是旧载荷、或建议被显式作废：都是「判据在正常跑」的证据，闸门重新开门。
           if (frames.outcome !== 'legacy') traceClear('stale-frame', null);
+          retainedOwnSuggestion = retainedAfterPush(retainedOwnSuggestion, {
+            activeSessionId: currentSessionIdOf(sessions.list.getSnapshot()),
+            ownerSessionId: typeof pushed?.suggestionSessionId === 'string' ? pushed.suggestionSessionId : null,
+            suggestion: pushed?.suggestion,
+            frame: frames.suggestionFrame,
+            regenPending: pushed?.regenPending === true,
+          });
           const next: typeof settings = {
             historyEnabled: typeof v.historyEnabled === 'boolean' ? v.historyEnabled : true,
             historyCrossSession: typeof v.historyCrossSession === 'boolean' ? v.historyCrossSession : false,
