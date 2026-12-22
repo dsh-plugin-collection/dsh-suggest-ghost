@@ -862,7 +862,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
    */
   function runOutsideHmrTransaction<T>(run: () => T): T {
     try {
-      const root = (ctx as unknown as { root?: { get?: (name: string) => unknown } }).root;
+      const root = rootContextOf(ctx) as unknown as { get?: (name: string) => unknown };
       const hmr = root?.get?.('hmr') as { executing?: { exit?: unknown } } | undefined;
       const exit = hmr?.executing?.exit;
       if (typeof exit !== 'function') return run();
@@ -873,6 +873,20 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       // 取服务/调用失败都不是致命路径：退回「正常上下文里建」，行为与旧实现一致。
       return run();
     }
+  }
+  /**
+   * Resolve the application root context across Cordis 4 minors.
+   *
+   * Cordis 4.0 exposed `.root`; newer 4.x (including the 4.2.1 bundled by DSH
+   * 0.3.0-rc.4) exposes it only through `Context.root` (this symbol). A plugin
+   * fiber has no `.root`, so falling back to `ctx` silently attaches listeners
+   * to the wrong emitter and hides the HMR service. Keep the legacy fallback
+   * for older hosts declared by the peer range.
+   */
+  function rootContextOf(ctx: Context): Context {
+    const symbolRoot = (ctx as unknown as Record<symbol, unknown>)[Symbol.for('cordis.root')];
+    if (symbolRoot !== undefined && symbolRoot !== null) return symbolRoot as Context;
+    return (ctx as unknown as { root?: Context }).root ?? ctx;
   }
   /**
    * **默认层**：boot 时 `resolveConfig` 产物的拍平视图。
@@ -1365,7 +1379,7 @@ export function apply(ctx: Context, config: GenerateConfig): void {
       // in inactive context`，批次就地中断——applied/clear 行消失、`_ops` 滞留盘上、
       // **complete 永远到不了新 fiber** ⇒ 表现为「续写永不出幽灵」。所以 off 必须接住、
       // 必须挂进 ctx.effect 的清理（fiber 死，监听跟着死）。
-      const eventCtx = (ctx as unknown as { root?: typeof ctx }).root ?? ctx;
+      const eventCtx = rootContextOf(ctx);
       const offDocumentUpdated = eventCtx.on('settings/document-updated', (ns: string, revision?: number) => {
         if (ns !== SUGGEST_GHOST_NAMESPACE) return;
         // 事件驱动失效：下一次 effective() 现读一次 describe()（风暴期间 N 次事件
