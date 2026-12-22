@@ -178,6 +178,7 @@ Both images are the real render of this card on a real host (DSH 0.2.2-rc.1), an
 | `0.3.0-rc.1` | supported (rc; mount / gate / type / projection faces measured, **GUI and settings faces undetermined**) |
 | `0.3.0-rc.2` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
 | `0.3.0-rc.3` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
+| `0.3.0-rc.4` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
 
 Declared in `package.json` as `engines.dsh`: `>=0.1.2-rc.1 <0.2.0-0 || >=0.2.0-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0 || >=0.2.3-alpha.4 <0.2.4-0 || >=0.3.0-rc.1 <0.4.0-0`; Node needs `^22.19 || >=24`.
 
@@ -199,7 +200,7 @@ One visible difference:
 |---|---|
 | `0.1.2` | Turning on "stream suggestion frames" has no effect: the suggestion still appears in one piece, because that generation does not expose the generation start/end edge. Everything else works as described |
 
-The per-cell verification ledger (13 generations x 5 faces, including which faces cannot be judged on this machine) is in [docs/verification.md](docs/verification.md) (Chinese).
+The per-cell verification ledger (14 generations x 5 faces, including which faces cannot be judged on this machine) is in [docs/verification.md](docs/verification.md) (Chinese).
 
 ## Known limitations
 

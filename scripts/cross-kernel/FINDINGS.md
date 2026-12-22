@@ -2833,3 +2833,65 @@ caret 并集在**同 minor 内会放行未验证的 rc**：`^0.3.0-rc.1` 对 `0.
 - **设置写面**在 rc.3 上仍未判定（跨内核 harness 的固有限制，§26.7 同口径）。
 - **`0.3.0` 正式版**发布后仍要另登一条重跑：本代是 `latest` 与 `next`，
   登记 rc **不构成**对正式版的承诺。
+
+---
+
+## 30. 登记 `0.3.0-rc.4`：零文档化破坏的一根 rc，以及「活宿主换路由、沙箱不会跟着换」（2026-12-22，Gitea #241 四续）
+
+### 30.1 为什么这一代同样不需要动任何声明
+
+与 §27.1 / §29.1 同一条判据，且仍用**被测那一代自己的** evaluator 判：
+`~/dsh-versions/0.3.0-rc.4` 的 `dsh-app-boot` 导出 `evaluatePluginCompatibility`（1 处）
+与 `unmetRequirements`（`:1426` 定义、`:1461` 调用），对本仓 manifest 在 `0.3.0-rc.4` 上
+返回 `undefined`（MET）；对 `0.4.0-rc.1` 才报 unmet。⇒ 声明面一字未动。
+
+**升级指南侧的新事实**：rc.4 安装包的 `docs/upgrade-guide/README.md` 索引最上一节
+仍是 `v0.3.0-rc.2`（没有 `v0.3.0-rc.3` 一节）⇒ **rc.3 → rc.4 零文档化破坏**。
+这与下面的逐格同形实测互相印证：指南没说的，探针也确实没变。
+（对照：rc.2 → rc.3 那一节有四条，全是聊天预设 / CUA / `make clean`，也不触达本插件。）
+
+### 30.2 版本树、四面与 UI 面
+
+树是 2026-12-22 现场 `npm install` 出来的（11 个包逐个钉 0.3.0-rc.4，树根留 `.xk-pinned`）：
+`@deepseek-ai` 共 **389** 项，其中 **378 个 `dsh*` 包全部 0.3.0-rc.4、混版 0**；
+`.bin/dsh` 软链在位。EBADENGINE 照旧（要 `^24.22.3 || >=26.13.1`，本机 v24.22.0），只 warn。
+
+| 面 | 读数 |
+|---|---|
+| 准入（gate-matrix） | `0.3.0-rc.4` **GREEN**，语义 = `engines.dsh` 单独决定 |
+| 装配 + 投影（verify:kernels） | **绿 14 / 红 0 / 未判定 0**；门禁分面红 0 / 未判定 2（既有） |
+| 类型（type-surface） | 十四代 host `+new = 0`、client `+new = 0`，`red = []`；FACE B 未判定五代含 rc.4（既有形态） |
+| 槽位（overlay-slot） | 14 代全提供 `conversation.input.overlay`；rc.4 命中 7 个文件，与 rc.1~rc.3 同 |
+| UI（gui-round） | **verdict PASS**：`shown=true` / 4 字符；截图 `docs/cross-kernel-shots/0.3.0-rc.4-ui-ghost.png`（822×232 / 12744 B） |
+| 形状闸 | 4 探针 × 14 代 = **56 格**逐格对齐；`--self-test` 8 条注入全部变红 |
+| 顶段闸 | `declaration-ceiling-smoke` 三条断言全绿（顶段仍是 `<0.4.0-0`） |
+
+**四个探针在 rc.4 上与 rc.3 逐格同形**（2026-12-22 实测）：① `dsh-settings/lib/types/index.d.ts`
+与 rc.3 的那份 **diff 为空**；② projection `register:100` / `Object.assign(dispose,…):114`；
+③ `SessionOrigin` 三值（`types.d.ts:116`）；④ `models/catalog` 计数 1、旧名 0，
+sourceLocation 仍是 `packages/api/settings-controller/src/models.ts:144`。
+⇒ 四格照 rc.3 抄、只换树路径。
+
+### 30.3 前十三代逐项未变（自证）
+
+与 2026-12-17 的全量产物逐代比六项，**前十三代逐项相同**。`registrationCount` 逐代
+… 28 → 29 → 29 → 29 → **29**：rc.1~rc.4 同为 29 是合理的（同一根线上的四个 rc）。
+
+### 30.4 驱动器坑的第三种形态：活宿主换了一条路由，沙箱不会跟着换
+
+§29.4 记的是「沙箱的 provider 被 prune 裁掉」与「submit 读数不可信」。这次是**第三种**：
+rc.4 沙箱首跑报 `no adapter registered for provider "qwen4-local"`，`suggestion generated = 0`。
+查下来不是 prune 的锅——**活宿主的 `cordis.patch.yml` 在 12-17 之后把 `qwen4-local`
+从 `llm-pi-ai` 的 providers 里删掉了**（现在只有 omniroute / deepseek-alt / qwen-dashscope /
+qoder-route），而沙箱的 patch 是从活宿主裁出来的 ⇒ 继承的是**没有** qwen4-local 的那份。
+修法：往沙箱 patch 的 `llm-pi-ai.providers` 里补回 qwen4-local 块（8443 上的代理是活进程），
+重跑即 PASS。
+⇒ 判据更新成一句：**沙箱的模型路由要按「被测树 + 当下活宿主」两边核对**，
+别假设上一轮跑通的那条路由还在；`no adapter registered for provider X` 与
+`AUTH 失败`、`provider 被裁掉` 是三种不同的断法，报错文案各不相同，先读文案再动手。
+
+### 30.5 未判定
+
+- **设置写面**在 rc.4 上仍未判定（§26.7 同口径）。
+- **`0.3.0` 正式版**发布后仍要另登一条重跑：本代是 `latest` 与 `next`，
+  登记 rc **不构成**对正式版的承诺。

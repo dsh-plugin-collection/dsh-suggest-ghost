@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 新增
+
+- **内核 `0.3.0-rc.4` 登记进代次表**（Gitea #241 四续，2026-12-22）。宿主把 `latest` 与 `next`
+  都指到了 rc.4；**同元组换 rc 不需要动任何声明**——`engines.dsh` 的 `>=0.3.0-rc.1 <0.4.0-0`
+  与六枚 peer 的 `^0.3.0-rc.1` 在两种 semver 口径下都覆盖它（用 rc.4 自己的
+  `evaluatePluginCompatibility` 实测判 MET）。升级指南索引的最上一节仍是 `v0.3.0-rc.2`
+  ⇒ **rc.3 → rc.4 零文档化破坏**，与四面逐格同形的实测互相印证。只花"登记 + 重跑"：
+  代次表 +1 代、四探针各补一格（4 探针 × 14 代 = **56 格**，形状闸与 8 条注入自证全过），
+  四面重跑 **绿 14 / 红 0 / 未判定 0**，UI 面 `gui-round --gen 0.3.0-rc.4` **verdict PASS**
+  （`shown=true` / 4 字符，截图 `docs/cross-kernel-shots/0.3.0-rc.4-ui-ghost.png`）。
+  四个探针面与 rc.3 **逐格同形**，前十三代六项读数逐项未变。
+
+### 验收（2026-12-22 登记 `0.3.0-rc.4`；2026-12-17 那轮的读数被本表取代）
+
+| 命令 | 读数 |
+|---|---|
+| `npm run verify:kernels` | **绿 14 / 红 0 / 未判定 0**；门禁分面红 0 / 未判定 2（既有） |
+| `node scripts/cross-kernel/gate-matrix.ts` | `0.3.0-rc.4` **GREEN**（`engines.dsh` 单独决定） |
+| `node scripts/cross-kernel/type-surface.ts` | 十四代 host `+new = 0`、client `+new = 0`（`red = []`）；FACE B 未判定五代含 rc.4（宿主 web-frontend 产物不可用，既有形态） |
+| `npm run verify:overlay-slot` | 14 代全提供该槽（`0.3.0-rc.4` 命中 7 个文件，与 rc.1~rc.3 同） |
+| `node scripts/kernel-compat-shape-smoke.ts` | 4 探针 × 14 代 = **56 格**逐格对齐；`--self-test` 8 条注入全部变红 |
+| `node scripts/declaration-ceiling-smoke.ts` | 三条断言全绿（顶段仍是 `<0.4.0-0`） |
+| `node scripts/cross-kernel/gui-round.ts --gen 0.3.0-rc.4` | **verdict PASS**：`shown=true` / 4 字符；截图 `docs/cross-kernel-shots/0.3.0-rc.4-ui-ghost.png`（822×232 / 12744 B，含正文） |
+| 量具改动自证 | 前十三代的 `found`/`shapes`/`applyRan`/`loaderMounted`/`registrationCount`/`verdict` 六项与 2026-12-17 全量产物**逐项相同**；`registrationCount` rc.4 = 29 |
+
+### English
+
+- **Kernel `0.3.0-rc.4` registered** (Gitea #241, fourth continuation): a same-tuple rc needs no declaration change, the four faces rerun green 14 / 0 / 0, and the GUI face passes with a real screenshot.
+
 ## [0.15.0] - 2026-12-17
 
 ### 新增
