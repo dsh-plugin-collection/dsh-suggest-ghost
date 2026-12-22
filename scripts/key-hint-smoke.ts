@@ -168,11 +168,13 @@ test('DOM 钩子稳定（取证脚本据此纯读 DOM）',
 
   // 反向对照：幽灵还在屏上的那一帧**不许清**——「帧首清空 + 后面重设」那版就是
   // 清了之后不再重设，提示行变成完全不显示（#157 老 bug 换形态）。
-  test('★ 反向对照：「key 未变化」那一支不许清提示行（幽灵还在屏上）', () => {
-    const a = region.indexOf('if (shown !== null && shown.key === key) return;');
-    if (a < 0) return false;
-    const lineEnd = region.indexOf('\n', a);
-    return !region.slice(a, lineEnd).includes('setKeyHint(null)');
+  test('★ 反向对照：「key 未变化且已绘制」那一支不许清提示行（幽灵还在屏上）', () => {
+    // GitHub pull/17 把早退判据换成 canReusePaintedOverlay（同样的 key 但 detach 后必须重绘）。
+    // 这里钉住的语义不变：还能复用缓存的那一支不许顺手清提示行。
+    const anchor = region.indexOf('if (canReusePaintedOverlay(shown?.key, key, overlay.isPainted)) return;');
+    if (anchor < 0) return false;
+    const lineEnd = region.indexOf('\n', anchor);
+    return !region.slice(anchor, lineEnd).includes('setKeyHint(null)');
   }, () => '这一支被加了清空 ⇒ 无变化的帧会把还该显示的提示行抹掉');
 
   // Gitea #214：新幽灵画出来就必须解除失败摘要（它同时是叠字的成因）
