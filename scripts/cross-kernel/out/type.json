@@ -1,6 +1,6 @@
 {
   "task": "T-TYPE (task-3)",
-  "generatedAt": "2026-12-17T11:02:01.420Z",
+  "generatedAt": "2026-12-22T02:26:25.110Z",
   "repo": "/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost",
   "tsc": "/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/node_modules/.bin/tsc",
   "commands": {
@@ -25,20 +25,21 @@
     },
     "client": {
       "config": "tsconfig.client.json",
-      "errors": 12,
+      "errors": 13,
       "errorList": [
         "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
         "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
         "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
         "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-        "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-        "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-        "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-        "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-        "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-        "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+        "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+        "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+        "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+        "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+        "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+        "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
         "src/client/index.ts(30,21): error TS2307: Cannot find module '@deepseek-ai/dsh-client-ui-conversation' or its corresponding type declarations.",
-        "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+        "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+        "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
       ]
     }
   },
@@ -107,7 +108,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.1.2-rc.1",
           "dsh-client-ui-settings": "0.1.2-rc.1",
@@ -132,23 +133,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.2-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.2-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.2-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.2-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.2-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.2-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -197,7 +199,7 @@
             "registry": {
               "checkedVersion": "0.1.2-rc.1",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -309,7 +311,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.1.5-rc.3",
           "dsh-client-ui-settings": "0.1.5-rc.3",
@@ -334,23 +336,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.5-rc.3/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.5-rc.3/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.5-rc.3/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.5-rc.3/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.5-rc.3/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.5-rc.3/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -402,7 +405,7 @@
             "registry": {
               "checkedVersion": "0.1.5-rc.3",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -493,7 +496,7 @@
         },
         "missingPeers": [],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-store": "0.1.7-rc.1",
           "dsh-client-ui-conversation": "0.1.7-rc.1",
@@ -520,23 +523,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -587,7 +591,7 @@
             "registry": {
               "checkedVersion": "0.1.7-rc.1",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -678,7 +682,7 @@
         },
         "missingPeers": [],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-store": "0.1.7-rc.2",
           "dsh-client-ui-conversation": "0.1.7-rc.2",
@@ -705,23 +709,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.1.7-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -772,7 +777,7 @@
             "registry": {
               "checkedVersion": "0.1.7-rc.2",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -863,7 +868,7 @@
         },
         "missingPeers": [],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-store": "0.2.0-rc.2",
           "dsh-client-ui-conversation": "0.2.0-rc.2",
@@ -890,23 +895,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.0-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.0-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.0-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.0-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.0-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.0-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -957,7 +963,7 @@
             "registry": {
               "checkedVersion": "0.2.0-rc.2",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -1064,7 +1070,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.2.1-rc.2",
           "dsh-client-ui-settings": "0.2.1-rc.2",
@@ -1089,23 +1095,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.1-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.1-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.1-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.1-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.1-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.1-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -1159,7 +1166,7 @@
             "registry": {
               "checkedVersion": "0.2.1-rc.2",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -1266,7 +1273,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.2.2-alpha.2",
           "dsh-client-ui-settings": "0.2.2-alpha.2",
@@ -1291,23 +1298,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-alpha.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-alpha.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-alpha.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-alpha.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-alpha.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-alpha.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -1361,7 +1369,7 @@
             "registry": {
               "checkedVersion": "0.2.2-alpha.2",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -1468,7 +1476,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.2.2-rc.1",
           "dsh-client-ui-settings": "0.2.2-rc.1",
@@ -1493,23 +1501,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -1563,7 +1572,7 @@
             "registry": {
               "checkedVersion": "0.2.2-rc.1",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -1670,7 +1679,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.2.2-rc.5",
           "dsh-client-ui-settings": "0.2.2-rc.5",
@@ -1695,23 +1704,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.5/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.5/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.5/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.5/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.5/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.2-rc.5/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -1765,7 +1775,7 @@
             "registry": {
               "checkedVersion": "0.2.2-rc.5",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -1857,7 +1867,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.2.3-alpha.4",
           "dsh-client-ui-primitives": "0.2.3-alpha.4",
@@ -1883,23 +1893,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.3-alpha.4/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.3-alpha.4/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.3-alpha.4/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.3-alpha.4/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.3-alpha.4/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.2.3-alpha.4/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -1940,7 +1951,7 @@
             "registry": {
               "checkedVersion": "0.2.3-alpha.4",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -2034,7 +2045,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.3.0-rc.1",
           "dsh-client-ui-primitives": "0.3.0-rc.1",
@@ -2060,23 +2071,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.1/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.1/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.1/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -2117,7 +2129,7 @@
             "registry": {
               "checkedVersion": "0.3.0-rc.1",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -2211,7 +2223,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.3.0-rc.2",
           "dsh-client-ui-primitives": "0.3.0-rc.2",
@@ -2237,23 +2249,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.2/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.2/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.2/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -2294,7 +2307,7 @@
             "registry": {
               "checkedVersion": "0.3.0-rc.2",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -2388,7 +2401,7 @@
           "dsh-client-store"
         ],
         "overlayVersions": {
-          "cordis": "4.0.1",
+          "cordis": "4.2.1",
           "cosmokit": "1.8.5",
           "dsh-client-ui-conversation": "0.3.0-rc.3",
           "dsh-client-ui-primitives": "0.3.0-rc.3",
@@ -2414,23 +2427,24 @@
         "client": {
           "config": "tsconfig.client.json",
           "scope": "src/client only (exclude: [] override)",
-          "errors": 11,
+          "errors": 12,
           "errorList": [
             "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
             "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
             "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
             "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
-            "src/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
-            "src/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
-            "src/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
-            "src/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
           ],
           "novelVsBaseline": [],
-          "baselineErrors": 12,
-          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(108,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.3/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(281,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.3/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(282,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.3/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1378,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2661,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2756,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3785,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.3/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.3/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.3/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
         }
       },
       "faceB": {
@@ -2471,7 +2485,185 @@
             "registry": {
               "checkedVersion": "0.3.0-rc.3",
               "published": true,
-              "versionCount": 55
+              "versionCount": 56
+            },
+            "declaredAsPeerDependency": false,
+            "declaredAsDevDependency": true,
+            "declaredInClientInject": false
+          },
+          {
+            "specifier": "react",
+            "resolvesAgainstTree": false,
+            "resolvesViaHostSeed": false,
+            "publishedAtGenerationVersion": null,
+            "registry": {
+              "note": "platform-provided by the host runtime; not part of any DSH generation release line"
+            },
+            "declaredAsPeerDependency": false,
+            "declaredAsDevDependency": true,
+            "declaredInClientInject": false
+          },
+          {
+            "specifier": "react/jsx-runtime",
+            "resolvesAgainstTree": false,
+            "resolvesViaHostSeed": false,
+            "publishedAtGenerationVersion": null,
+            "registry": {
+              "note": "platform-provided by the host runtime; not part of any DSH generation release line"
+            },
+            "declaredAsPeerDependency": false,
+            "declaredAsDevDependency": false,
+            "declaredInClientInject": false
+          }
+        ],
+        "runtimeResolutionOracle": "host __ModuleLoader__ makeRequire: seed table -> module table -> registered factories. The seed table is FIRST, so tree node_modules absence does NOT imply runtime failure."
+      },
+      "verdict": "UNDETERMINED",
+      "reasons": [
+        "host web-frontend bundle unavailable — FACE B runtime oracle cannot be established"
+      ],
+      "declarationHygiene": {
+        "undeclaredRuntimeImports": [
+          "@deepseek-ai/dsh-client-ui-primitives"
+        ],
+        "declaredInClientInject": [
+          "@deepseek-ai/dsh-client-ui-settings",
+          "@deepseek-ai/dsh-client-ui-conversation"
+        ],
+        "note": "an import that only resolves because the host bundle seeds it is \"resolves by host grace, undeclared\" — it is neither a functional red nor a clean green, and no peer-based admission check can ever see it."
+      },
+      "treeMutatedDuringRun": false
+    },
+    {
+      "id": "0.3.0-rc.4",
+      "bootModel": "app-boot",
+      "tree": {
+        "generationId": "0.3.0-rc.4",
+        "treeRoot": "/home/wujue/dsh-versions/0.3.0-rc.4",
+        "exists": true,
+        "mtime": "2026-12-22T02:19:20.980Z",
+        "entries": 389,
+        "launcherVersion": "0.3.0-rc.4"
+      },
+      "mixedTree": {
+        "checked": 378,
+        "mismatched": 0,
+        "versions": {
+          "0.3.0-rc.4": 378
+        }
+      },
+      "faceA": {
+        "overlayDir": "/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.4",
+        "method": "isolated temp copy; peers materialized as REAL dirs via cp -rL (never outside-pointing symlinks — that produces a false red, see header §2); nested node_modules stripped so each peer resolves the overlay-top copy (single type identity — see header §3)",
+        "dedupedNestedModules": [
+          {
+            "peer": "cordis",
+            "dep": ".bin",
+            "version": null
+          }
+        ],
+        "mountedPeers": {
+          "dsh-llm": "0.3.0-rc.4",
+          "dsh-session": "0.3.0-rc.4",
+          "dsh-session-projection": "0.3.0-rc.4",
+          "dsh-settings": "0.3.0-rc.4",
+          "dsh-storage-domain": "0.3.0-rc.4",
+          "dsh-timeout": "0.3.0-rc.4",
+          "dsh-storage": "0.3.0-rc.4",
+          "dsh-storage-json": "0.3.0-rc.4",
+          "dsh-client-ui-settings": "0.3.0-rc.4",
+          "dsh-client-ui-conversation": "0.3.0-rc.4",
+          "dsh-client-ui-primitives": "0.3.0-rc.4"
+        },
+        "missingPeers": [
+          "dsh-client-store"
+        ],
+        "overlayVersions": {
+          "cordis": "4.2.1",
+          "cosmokit": "1.8.5",
+          "dsh-client-ui-conversation": "0.3.0-rc.4",
+          "dsh-client-ui-primitives": "0.3.0-rc.4",
+          "dsh-client-ui-settings": "0.3.0-rc.4",
+          "dsh-llm": "0.3.0-rc.4",
+          "dsh-session": "0.3.0-rc.4",
+          "dsh-session-projection": "0.3.0-rc.4",
+          "dsh-settings": "0.3.0-rc.4",
+          "dsh-storage": "0.3.0-rc.4",
+          "dsh-storage-domain": "0.3.0-rc.4",
+          "dsh-storage-json": "0.3.0-rc.4",
+          "dsh-timeout": "0.3.0-rc.4",
+          "schemastery": "3.18.4"
+        },
+        "host": {
+          "config": "tsconfig.json",
+          "scope": "host only (excludes src/client)",
+          "errors": 0,
+          "errorList": [],
+          "novelVsBaseline": [],
+          "raw": ""
+        },
+        "client": {
+          "config": "tsconfig.client.json",
+          "scope": "src/client only (exclude: [] override)",
+          "errors": 12,
+          "errorList": [
+            "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
+            "src/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.",
+            "src/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.",
+            "src/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.",
+            "src/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to 'src/client/settings-card.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.",
+            "src/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.",
+            "src/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to 'src/client/key-hint-bar.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to 'src/client/failure-note.tsx', but '--jsx' is not set.",
+            "src/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.",
+            "src/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'."
+          ],
+          "novelVsBaseline": [],
+          "baselineErrors": 13,
+          "raw": "src/client/accept-guard.ts(51,36): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/chunk.ts(68,39): error TS2532: Object is possibly 'undefined'.\nsrc/client/chunk.ts(71,33): error TS2532: Object is possibly 'undefined'.\nsrc/client/history.ts(78,68): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/client/index.ts(114,59): error TS6142: Module './settings-card.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.4/src/client/settings-card.tsx', but '--jsx' is not set.\nsrc/client/index.ts(287,51): error TS6142: Module './key-hint-bar.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.4/src/client/key-hint-bar.tsx', but '--jsx' is not set.\nsrc/client/index.ts(288,57): error TS6142: Module './failure-note.js' was resolved to '/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/scripts/cross-kernel/.work/type/0.3.0-rc.4/src/client/failure-note.tsx', but '--jsx' is not set.\nsrc/client/index.ts(1384,17): error TS18047: 'last.nodeValue' is possibly 'null'.\nsrc/client/index.ts(2679,17): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(2787,13): error TS2341: Property 'attach' is private and only accessible within class 'GhostOverlay'.\nsrc/client/index.ts(3517,13): error TS2322: Type '{ turn?: unknown; frame?: unknown; final?: unknown; } | null | undefined' is not assignable to type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; } | null | undefined'.\n  Type '{ turn?: unknown; frame?: unknown; final?: unknown; }' is missing the following properties from type '{ turn: number; baseSeq: number; text: string; truncated: boolean; acceptKey: string; }': baseSeq, text, truncated, acceptKey\nsrc/client/index.ts(3823,20): error TS2345: Argument of type 'GhostContent' is not assignable to parameter of type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }'.\n  Type '{ kind: \"history\"; prefix: string; suffix: string; full: string; frame: FrameHint; }' is missing the following properties from type '{ kind: \"llm\"; text: string; acceptKey: string; frame: FrameHint; pending: boolean; }': text, acceptKey, pending"
+        }
+      },
+      "faceB": {
+        "entry": "/home/wujue/workspace/dsh-plugins/dsh-suggest-ghost/lib/client.js",
+        "bareSpecifiers": [
+          "@deepseek-ai/dsh-client-ui-primitives",
+          "react",
+          "react/jsx-runtime"
+        ],
+        "anchor": "/home/wujue/dsh-versions/0.3.0-rc.4/node_modules/@deepseek-ai/dsh-client-ui-settings/lib/index.js",
+        "resolutionMethod": "createRequire(anchor inside the generation tree).resolve() — real ESM/CJS resolution, not a text scan. NOTE: import.meta.resolve(spec, parentURL) ignores parentURL and cannot be used for rooted resolution.",
+        "treeUnresolved": [
+          "react",
+          "react/jsx-runtime"
+        ],
+        "hostSeed": {
+          "available": false,
+          "seedFn": "rw",
+          "source": "index-DhwETCdw.js",
+          "keyCount": 0,
+          "keys": [],
+          "has": {
+            "@deepseek-ai/dsh-client-ui-primitives": false,
+            "react": false,
+            "react/jsx-runtime": false
+          }
+        },
+        "declaredInjectPresence": {
+          "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.4",
+          "@deepseek-ai/dsh-client-ui-conversation": "0.3.0-rc.4"
+        },
+        "perSpecifier": [
+          {
+            "specifier": "@deepseek-ai/dsh-client-ui-primitives",
+            "resolvesAgainstTree": true,
+            "resolvesViaHostSeed": false,
+            "publishedAtGenerationVersion": true,
+            "registry": {
+              "checkedVersion": "0.3.0-rc.4",
+              "published": true,
+              "versionCount": 56
             },
             "declaredAsPeerDependency": false,
             "declaredAsDevDependency": true,
@@ -2539,7 +2731,8 @@
       "0.2.3-alpha.4",
       "0.3.0-rc.1",
       "0.3.0-rc.2",
-      "0.3.0-rc.3"
+      "0.3.0-rc.3",
+      "0.3.0-rc.4"
     ]
   }
 }

@@ -418,6 +418,51 @@ export const KERNEL_GENERATIONS = [
       '本代是 **rc**（registry 的 `latest` 与 `next` 都是它）：' +
       '**不构成对 0.3.0 正式版的承诺**，正式版发布后要另登一条重跑才有结论。',
   },
+  {
+    // Gitea #241 四续（2026-12-22）：用户把宿主重启到 0.3.0-rc.4 后登记。
+    //
+    // 与 rc.2 / rc.3 同一条判据：**不需要动任何声明**。#241 追加的
+    // `>=0.3.0-rc.1 <0.4.0-0`（engines）与 `^0.3.0-rc.1`（六个 peer，展开即同一区间）
+    // 在两种 semver 口径下都覆盖 rc.4——2026-12-22 用 **rc.4 自己的**
+    // `evaluatePluginCompatibility` 实测判 MET（返回 `undefined` 即"每条要求都满足"；
+    // 同一调用对 `0.4.0-rc.1` 才报 unmet）。同元组换 rc 仍然只花"登记 + 重跑"。
+    //
+    // ⚠️ 树是 2026-12-22 现场 `npm install` 出来的（照 rc.3 那棵的依赖清单，
+    // 11 个包逐个钉 0.3.0-rc.4，树根留了 `.xk-pinned` 标记），不是从别处拷的。
+    // 安装期同样有 EBADENGINE（dsh@0.3.0-rc.4 要 node ^24.22.3 || >=26.13.1，
+    // 本机 v24.22.0），只 warn、树装全。
+    //
+    // 升级指南侧：安装包的 `docs/upgrade-guide/README.md` 索引最上一节仍是
+    // `v0.3.0-rc.2`（没有 `v0.3.0-rc.3` 一节）⇒ **rc.3 → rc.4 零文档化破坏**，
+    // 与四面逐格同形的实测互相印证。
+    id: '0.3.0-rc.4',
+    peerRange: '^0.3.0-rc.1',
+    bootModel: 'app-boot',
+    hasAppBoot: true,
+    hasDshBase: true,
+    observedEntries: 389,
+    notes:
+      '2026-12-22 现场安装并逐包核对：`@deepseek-ai` 共 389 项，其中 **378 个 `dsh*` 包全部为 ' +
+      '0.3.0-rc.4，混版 0**（其余 11 项为非同族包：cordis / cordis-plugin-* / cosmokit / ' +
+      'schemastery / libreoffice-kit* / node-addon-system*，各按自己的版本线走）。' +
+      '`dsh` 与 `dsh-app-boot` 两个被测包**均为 0.3.0-rc.4**，`.bin/dsh` 软链在位。' +
+      '本代 dsh-app-boot **有** `evaluatePluginCompatibility`（1 处），`unmetRequirements` ' +
+      '在 `:1426` 定义、`:1461` 调用 ⇒ 准入口径是 `engines.dsh` 单独决定。' +
+      '**与 rc.3 在四个探针上逐格同形**（2026-12-22 实测）：' +
+      '① `dsh-settings/lib/types/index.d.ts` 与 rc.3 的那份 **diff 为空**' +
+      '（SettingsForms `:62`、六个实例方法 `:80/:93/:98/:104/:110/:116`，无 register）；' +
+      '② `dsh-session-projection/lib/index.js` 的 `register` 在 `:100`、' +
+      '`Object.assign(dispose, {then,catch,finally})` 在 `:114`；' +
+      '③ `SessionOrigin` 仍是三值 `\'subagent\' | \'side\' | \'rewind\'`' +
+      '（`dsh-session/lib/types/types.d.ts:116`），`dsh-session` 的 exports 仍是 ' +
+      '`.` / `./types` / `./src/*` / `./package.json`；' +
+      '④ `dsh-api-remotes/lib/client.js` 的 typert 清单键是 `models/catalog`' +
+      '（service `modelController`，内核源坐标 `packages/api/settings-controller/src/models.ts:144`），' +
+      '旧名 `session/modelCatalog` grep 计数 **0**。' +
+      '⇒ 取证坐标与 rc.3 完全一致，`kernel-compat.ts` 的 rc.4 四格照 rc.3 抄、只换树路径。' +
+      '本代是 **rc**（registry 的 `latest` 与 `next` 都是它）：' +
+      '**不构成对 0.3.0 正式版的承诺**，正式版发布后要另登一条重跑才有结论。',
+  },
 ];
 
 /** 只要 id 的纯字符串数组（顺序与 KERNEL_GENERATIONS 一致，供 --versions 校验与遍历用）。 */
