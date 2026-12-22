@@ -182,6 +182,8 @@ function makeFakeHost() {
   // 运行中把它从 s1 挪到 sA，用来验「切回归属会话立即可用」这半边。
   const rows = {
     s1: { id: 's1', retainedBy: { mainView: 1 } },
+    // 第三方会话：没有自己的保留建议，用来隔离出「纯归属守卫」那一半。
+    s2: { id: 's2', retainedBy: {} },
     [RESIDUAL_OWNER]: { id: RESIDUAL_OWNER, retainedBy: {} },
   };
   const sessionStore = {
@@ -407,23 +409,41 @@ if (loaded === null) {
     suggestion: { version: 1, turn: 1, baseSeq: 2, text: '把构建脚本改一下', truncated: false, acceptKey: 'Tab', frame: 1, final: true },
     suggestionSessionId: RESIDUAL_OWNER,
   });
-  const beforeGuard = snapshotOf(stats);
+
+  // 场景 6a：当前会话 s1 在场景 3 已经收到并保留了自己的建议；现在全局建议格被
+  // 另一会话（session-A）的建议占掉。多会话保留判据（GitHub pull/17）要求：本会话
+  // 的保留建议继续显示，不能被异会话推送抹掉（旧行为是 ownerMismatch 直接隐藏）。
+  const beforeForeign = snapshotOf(stats);
   host.emit({ _push: foreignSuggestion });
   await sleep(30);
-  const hidden = delta(beforeGuard, snapshotOf(stats));
-  const hideOk = hidden.ownerHidden === 1 && hidden.llmGhostOffered === 0 && hidden.parses === 1;
+  const kept = delta(beforeForeign, snapshotOf(stats));
+  const keepOk = kept.parses === 1 && kept.ownerHidden === 0 && kept.llmGhostOffered === 1;
+  record('场景 6a 异会话推送：本会话已保留的建议继续显示（不把 ownerMismatch 当隐藏）',
+    keepOk ? STATUS.PASS : STATUS.FAIL,
+    `s1 保留态遭遇 session-A 的推送：${JSON.stringify(kept)}；期望 parses:1、ownerHidden:0、llmGhostOffered:1\n`
+    + '（parses:1 证明新载荷确实被读入；ownerHidden 不涨、llmGhostOffered 涨 1 '
+    + '说明显示的仍是 s1 自己保留的那条建议，而不是被异会话推送抹掉。）');
 
-  // 切回归属会话：内容一个字节都没再推（`parses` 不该再涨），但幽灵必须立刻可用。
+  // 场景 6b：切到一个「没有自己保留建议」的会话 s2 —— 这时才真正考 #56 的归属守卫：
+  // 全局格属于 session-A，s2 没有 retained 可回退 ⇒ 必须隐藏（ownerHidden 涨 1）。
+  host.setCurrentSession('s2');
+  const beforeHidden = snapshotOf(stats);
+  host.emit({ _hot: HOT_1 });
+  await sleep(30);
+  const hidden = delta(beforeHidden, snapshotOf(stats));
+  const hideOk = hidden.ownerHidden === 1 && hidden.llmGhostOffered === 0 && hidden.parses === 0;
+
+  // 切回归属会话：内容一个字节都没再推（parses 不该再涨），但幽灵必须立刻可用。
   const beforeSwitch = snapshotOf(stats);
   host.setCurrentSession(RESIDUAL_OWNER);
-  host.emit({ _hot: HOT_1 });           // 一次纯热度变更：只为把事件节律走完，不碰建议格
+  host.emit({ _hot: HOT_2 });
   await sleep(30);
   const shown = delta(beforeSwitch, snapshotOf(stats));
   const showOk = shown.llmGhostOffered === 1 && shown.ownerHidden === 0 && shown.parses === 0;
-  record('场景 6 归属守卫：别人的建议在当前会话被隐藏、切回主人会话立即可用（零重推）',
+  record('场景 6b 归属守卫：无本会话保留时别人的建议隐藏，切回主人会话立即可用（零重推）',
     hideOk && showOk ? STATUS.PASS : STATUS.FAIL,
-    `B 在场（s1）：${JSON.stringify(hidden)}；期望 ownerHidden:1、llmGhostOffered:0、parses:1\n`
-    + `切回 A（未重推建议格）：${JSON.stringify(shown)}；期望 llmGhostOffered:1、ownerHidden:0、parses:0\n`
+    `s2（无保留，全局格属 session-A）：${JSON.stringify(hidden)}；期望 ownerHidden:1、llmGhostOffered:0、parses:0\n`
+    + `切回 session-A（未重推建议格）：${JSON.stringify(shown)}；期望 llmGhostOffered:1、ownerHidden:0、parses:0\n`
     + '（`parses:0` 是关键那一半：可用性不是靠再解析一次载荷得来的，而是同一条载荷换会话就成立\n'
     + ' ⇒ 这正是 #56 那个修复在客户端侧的全部代价：零额外写、零额外推。）');
 
