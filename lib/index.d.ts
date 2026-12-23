@@ -95,7 +95,7 @@ export interface PluginConfigValues {
 declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     /** 最终框架化用户提示的最大 UTF-8 字节数。 */
     maxInputBytes: z<number, number, "volatile-defined">;
-    /** 建议生成输出令牌上限（推理模型需留足预算，如 512）。 */
+    /** 建议生成输出令牌上限（默认 1024；推理模型需留足预算）。 */
     maxOutputTokens: z<number, number, "volatile-defined">;
     /** 辅助请求端到端截止时间（毫秒）。 */
     timeoutMs: z<number, number, "volatile-defined">;
@@ -201,7 +201,7 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyCrossSession: z<boolean, boolean, "volatile-defined">;
     /** 历史补全最多参考的历史条目数（0 = 不限）。 */
     historyMaxEntries: z<number, number, "volatile-defined">;
-    /** 草稿至少输入多少字符才触发历史补全。 */
+    /** 草稿至少输入多少字符才触发历史补全（默认 2）。 */
     historyMinChars: z<number, number, "volatile-defined">;
     /**
      * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
@@ -399,7 +399,7 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
 }>>, Schemastery.ObjectT<NoInfer<{
     /** 最终框架化用户提示的最大 UTF-8 字节数。 */
     maxInputBytes: z<number, number, "volatile-defined">;
-    /** 建议生成输出令牌上限（推理模型需留足预算，如 512）。 */
+    /** 建议生成输出令牌上限（默认 1024；推理模型需留足预算）。 */
     maxOutputTokens: z<number, number, "volatile-defined">;
     /** 辅助请求端到端截止时间（毫秒）。 */
     timeoutMs: z<number, number, "volatile-defined">;
@@ -505,7 +505,7 @@ declare const ConfigSchema: z<Schemastery.ObjectS<NoInfer<{
     historyCrossSession: z<boolean, boolean, "volatile-defined">;
     /** 历史补全最多参考的历史条目数（0 = 不限）。 */
     historyMaxEntries: z<number, number, "volatile-defined">;
-    /** 草稿至少输入多少字符才触发历史补全。 */
+    /** 草稿至少输入多少字符才触发历史补全（默认 2）。 */
     historyMinChars: z<number, number, "volatile-defined">;
     /**
      * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。

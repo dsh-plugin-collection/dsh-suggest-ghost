@@ -1,5 +1,6 @@
 // dsh-suggest-ghost 历史补全纯函数冒烟测试（node --experimental-strip-types 直接跑 TS 源）。
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   extractHistory,
   historySuggestion,
@@ -299,6 +300,30 @@ assert.equal(
     }, `s-press-${i}`);
   }
   assert.ok(hot.size <= CAP, '连续触发淘汰后大小仍受控');
+}
+
+// —— 默认 historyMinChars 跨处一致（2026-12-23：1 → 2）———————————————
+{
+  const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+  const schema = /historyMinChars:\s*z\.natural\(\)\.min\(1\)\.default\((\d+)\)/.exec(read('src/index.ts'));
+  assert.ok(schema !== null, 'src/index.ts 里找不到 historyMinChars 的 schema 定义');
+  const gen = read('src/generate.ts');
+  const genReads = [...gen.matchAll(/readVolatile\((?:config|raw)\.historyMinChars,\s*(\d+)\)/g)].map((m) => m[1]);
+  assert.equal(genReads.length, 2, `src/generate.ts 应有 2 处 historyMinChars readVolatile，实得 ${genReads.length}`);
+  const client = read('src/client/index.ts');
+  const boot = /^ {4}historyMinChars:\s*(\d+),$/m.exec(client);
+  assert.ok(boot !== null, 'src/client/index.ts 里找不到 historyMinChars 默认值');
+  const fallback = /historyMinChars:\s*typeof v\.historyMinChars === 'number'\s*\?\s*v\.historyMinChars\s*:\s*(\d+)/.exec(client);
+  assert.ok(fallback !== null, 'src/client/index.ts 里找不到 historyMinChars 解析兜底');
+  for (const [where, got] of [
+    ['generate flattenConfig', genReads[0]],
+    ['generate resolveConfig', genReads[1]],
+    ['client boot', boot[1]],
+    ['client fallback', fallback[1]],
+  ]) {
+    assert.equal(got, schema[1], `${where} 的默认值 ${got} 与 schema 默认 ${schema[1]} 不一致`);
+  }
+  assert.equal(schema[1], '2', 'historyMinChars 的默认值应为 2');
 }
 
 console.log('✅ 全部冒烟测试通过');

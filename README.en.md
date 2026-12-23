@@ -68,8 +68,8 @@ Everything lives in the **Suggest ghost** card under Settings -> Plugins and tak
 
 | Group | Fields |
 |---|---|
-| LLM next-suggestion | enable toggle, input byte cap, max output tokens, max suggestion chars, reference turns, transcript char budget, long-session summary (toggle + char budget), timeout (ms), provider / model route, allow inheriting the session route `inheritSessionRoute` (off by default), streaming `streamingDelivery` (off by default), suggestion reasoning effort `suggestionReasoningEffort` (empty by default = not sent), suggestion prompt `suggestionPrompt` (empty by default = built-in template), **project folders without suggestions `llmExcludeCwd` (empty by default = no limit; one full path per line, sessions in those folders stop calling the model)** |
-| History prefix completion | enable toggle, cross-session search, max history entries (0 = unlimited), min input chars, **hotness table size `hotnessMaxEntries` (default 2000, range 50-10000)** |
+| LLM next-suggestion | enable toggle, input byte cap, max output tokens (default 1024), max suggestion chars, reference turns, transcript char budget, long-session summary (toggle + char budget), timeout (ms), provider / model route, allow inheriting the session route `inheritSessionRoute` (off by default), streaming `streamingDelivery` (off by default), suggestion reasoning effort `suggestionReasoningEffort` (empty by default = not sent), suggestion prompt `suggestionPrompt` (empty by default = built-in template), **project folders without suggestions `llmExcludeCwd` (empty by default = no limit; one full path per line, sessions in those folders stop calling the model)** |
+| History prefix completion | enable toggle, cross-session search, max history entries (0 = unlimited), min input chars (default 2), **hotness table size `hotnessMaxEntries` (default 2000, range 50-10000)** |
 | Pause completion | enable toggle, pause duration (default 100ms), min input chars, completion length cap, completion context cap `completionContextChars` (default 2000), completion reasoning effort `completionReasoningEffort` (empty by default = not sent), completion prompt `completionPrompt` (empty by default = built-in template) |
 | Shortcuts | all six actions are rebindable: `acceptKey` (accept the next suggestion), `localAcceptKey` (accept history / pause completion, Tab by default), `wordAcceptKey` (word-by-word accept, `→` by default), `regenKey` (another suggestion, `Alt+G` by default), `dismissKey` (hide the ghost, `Esc` by default; empty = give that action up), `forgetKey` (never suggest this line again, `Alt+X` by default). The word-by-word and regenerate switches live on their own action rows |
 | Reading the table | One row per action, grouped by where it takes effect: next suggestion (empty draft) / history and pause completion (while typing) / all forms. The status on the right (`off` / `not bound` / `shared key`) is computed from the current bindings, so the UI never promises a key that does nothing; a `shared key` row names the winner for that moment |
@@ -158,7 +158,7 @@ Switching models is the bigger lever for latency; tuning the effort is the small
   <img src="docs/settings-keybinds.png?v=1" width="640" alt="Shortcuts is a keybinding table: three groups, six rows, keycaps and switches on the right, Appearance and Language settings below"/>
 </div>
 
-Both images are the real render of this card on a real host (DSH 0.2.2-rc.1), and the values shown are the factory defaults.
+Both images are the real render of this card on a real host (DSH 0.2.2-rc.1); the screenshot predates the 2026-12-23 default changes and shows the values from then.
 
 ## Security
 
