@@ -44,11 +44,16 @@ All notable changes to this project will be documented in this file.
   `historyMinChars` 提到 2 后，输入一个字符不再触发历史前缀补全。宿主 schema、`generate.ts` 的
   `readVolatile` 兜底、客户端 boot 与解析兜底同步更新，冒烟钉住各处的默认值一致。
 
+### 致谢
+
+- **[@SparklingAstronaut](https://github.com/SparklingAstronaut)**：本版的两个修复都由其提出 —— PR #16（Cordis root 符号，修 `_ops` 消费与 HMR 补写退路）与 PR #17（多会话保留本会话幽灵、输入框重挂载后重绘）。收编时作者保留。
+
 ### English
 
 - **Kernel `0.3.0-rc.4` registered** ([`8196413`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/8196413)): a same-tuple rc needs no declaration change, the four faces rerun green 14 / 0 / 0, and the GUI face passes with a real screenshot.
 - **fix** **Root context on Cordis 4.2**. Cordis 4.2 (shipped with DSH `0.3.0-rc.4`) exposes the application root only through `Context.root`; the plugin now resolves it through the Cordis symbol. `root-context-smoke` was 2/2 red before the fix.
 - **fix** **A session's own ghost text survives switching sessions**. A single global `_push` cell was broadcast to every client, so another session completing replaced this one's suggestion; it is now per-session. Reusing the shown content key also requires `overlay.isPainted`.
+- **[@SparklingAstronaut](https://github.com/SparklingAstronaut)** proposed both fixes in this release — PR #16 (the Cordis root symbol, fixing `_ops` consumption and the HMR re-write fallback) and PR #17 (keeping this session's ghost across sessions, and repainting after a composer remount). Authorship kept on cherry-pick.
 - **Default changes: `maxOutputTokens` 512 → 1024 and `historyMinChars` 1 → 2** (2026-12-23). Reasoning models now start from 1024 tokens (at most two escalations to 4096 instead of three), and one-character drafts no longer trigger history completion.
 
 ## [0.15.0] - 2026-12-17
