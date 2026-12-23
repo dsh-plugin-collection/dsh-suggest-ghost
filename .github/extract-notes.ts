@@ -537,7 +537,7 @@ let changeItems = items(sectionLines).filter((t) => /^-\s/.test(t));
 for (const side of [thanks, english]) {
   if (!side) continue;
   changeItems = changeItems.filter(
-    (t) => !side.split('\n').some((l) => l.trim() && l.trim().startsWith(t.trim().slice(0, 18))),
+    (t) => !side.split('\n').some((l) => l.trim() && l.trim().startsWith(t.trim().slice(0, 60))),
   );
 }
 
