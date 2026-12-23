@@ -307,7 +307,7 @@ export interface StreamMetrics {
      */
     maxTokensEscalated: boolean;
     /**
-     * #165：放大**发生过的次数**（0/1/2/3…；默认 512 最多 3 次到 ceiling）。
+     * #165：放大**发生过的次数**（0/1/2/3…；默认 1024 最多 2 次到 ceiling）。
      *
      * 与 `maxTokensEscalated`（布尔，只回答"放大过没有"）并存：布尔量是既有的
      * 观测契约（冒烟与外部诊断读它，**不许改语义**），计数是新增的诊断面。
@@ -491,7 +491,7 @@ export declare function isMaxTokensStop(error: unknown): boolean;
  *
  * ## 为什么不再「只放大一次」（#165 方案 (a)）
  *
- * 原实现把幂等性写在**布尔闸门**上：放大过一次就 `undefined`，于是默认
+ * 原实现把幂等性写在**布尔闸门**上：放大过一次就 `undefined`，于是旧默认
  * 512 只会走到 1024。实测（盒子真推理模型 `deepseek-v4.1-flash` +
  * `reasoningEffort: high`，直连 provider 只改 `max_tokens`）：
  *
@@ -514,8 +514,8 @@ export declare function isMaxTokensStop(error: unknown): boolean;
  * **为什么这已经足够防死循环**（不需要再加一个「最多放大 N 次」的常数闸门）：
  * 预算是整数，每次放大至少 +1（`Math.floor(current * 2) ≥ current + 1` 对任意
  * 正整数成立），且被 ceiling 封顶。所以从任意起点出发，放大步数是
- * `log2(ceiling / current)` 的整数上界 —— 从默认 512 起**恰好 3 步**
- * （512 → 1024 → 2048 → 4096）。这条上界由结构给出，不是靠次数算术碰巧对上。
+ * `log2(ceiling / current)` 的整数上界 —— 从默认 1024 起**恰好 2 步**
+ * （1024 → 2048 → 4096）。这条上界由结构给出，不是靠次数算术碰巧对上。
  *
  * 纯函数（可离线驱动，见 `scripts/max-tokens-smoke.ts`）。
  */

@@ -168,8 +168,8 @@ import type { RegenRecord, RegenRefuseReason } from './regen.js';
 const EditableFields = {
   /** 最终框架化用户提示的最大 UTF-8 字节数。 */
   maxInputBytes: z.natural().min(1).default(4096).volatile(),
-  /** 建议生成输出令牌上限（推理模型需留足预算，如 512）。 */
-  maxOutputTokens: z.natural().min(1).default(512).volatile(),
+  /** 建议生成输出令牌上限（默认 1024；推理模型需留足预算）。 */
+  maxOutputTokens: z.natural().min(1).default(1024).volatile(),
   /** 辅助请求端到端截止时间（毫秒）。 */
   timeoutMs: z.natural().min(1).default(60_000).volatile(),
   /** 转录尾部保留的最近完成回合数（默认 3：保留近期上下文）。 */
@@ -277,8 +277,8 @@ const EditableFields = {
   historyCrossSession: z.boolean().default(false).volatile(),
   /** 历史补全最多参考的历史条目数（0 = 不限）。 */
   historyMaxEntries: z.natural().min(0).default(50).volatile(),
-  /** 草稿至少输入多少字符才触发历史补全。 */
-  historyMinChars: z.natural().min(1).default(1).volatile(),
+  /** 草稿至少输入多少字符才触发历史补全（默认 2）。 */
+  historyMinChars: z.natural().min(1).default(2).volatile(),
   /**
    * 跨会话热表的条目数上限。volatile，且改了要**当场收敛**（见 onRefresh 里的 enforceCap）。
    * 区间与默认值的依据是实测，不是偏好：每条落盘 ≈362 B（真档案 2000 条 / 707 KB），

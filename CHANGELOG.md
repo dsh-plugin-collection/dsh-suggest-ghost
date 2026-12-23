@@ -29,9 +29,17 @@ All notable changes to this project will be documented in this file.
 | `node scripts/cross-kernel/gui-round.ts --gen 0.3.0-rc.4` | **verdict PASS**：`shown=true` / 4 字符；截图 `docs/cross-kernel-shots/0.3.0-rc.4-ui-ghost.png`（822×232 / 12744 B，含正文） |
 | 量具改动自证 | 前十三代的 `found`/`shapes`/`applyRan`/`loaderMounted`/`registrationCount`/`verdict` 六项与 2026-12-17 全量产物**逐项相同**；`registrationCount` rc.4 = 29 |
 
+### 变更
+
+- **默认参数调整：`maxOutputTokens` 默认值 512 → 1024、`historyMinChars` 默认值 1 → 2**（2026-12-23）。
+  `maxOutputTokens` 提到 1024 后，推理模型从默认预算起步最多两跳到 4096（不再是 512 起步的三跳）；
+  `historyMinChars` 提到 2 后，输入一个字符不再触发历史前缀补全。宿主 schema、`generate.ts` 的
+  `readVolatile` 兜底、客户端 boot 与解析兜底同步更新，冒烟钉住各处的默认值一致。
+
 ### English
 
 - **Kernel `0.3.0-rc.4` registered** (Gitea #241, fourth continuation): a same-tuple rc needs no declaration change, the four faces rerun green 14 / 0 / 0, and the GUI face passes with a real screenshot.
+- **Default changes: `maxOutputTokens` 512 → 1024 and `historyMinChars` 1 → 2** (2026-12-23). Reasoning models now start from 1024 tokens (at most two escalations to 4096 instead of three), and one-character drafts no longer trigger history completion.
 
 ## [0.15.0] - 2026-12-17
 

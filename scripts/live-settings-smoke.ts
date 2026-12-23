@@ -38,7 +38,7 @@ const otherRow = (value = { inlineEnabled: false }, revision = 9) => ({ ns: 'som
 function makeBoot(over = {}) {
   return {
     maxInputBytes: 4096,
-    maxOutputTokens: 512,
+    maxOutputTokens: 1024,
     timeoutMs: 60_000,
     maxRecentTurns: 3,
     maxTranscriptChars: 12_000,
@@ -54,7 +54,7 @@ function makeBoot(over = {}) {
     historyEnabled: true,
     historyCrossSession: false,
     historyMaxEntries: 50,
-    historyMinChars: 1,
+    historyMinChars: 2,
     wordAccept: true,
     languageMode: 'auto',
     uiLocaleWeight: 100,

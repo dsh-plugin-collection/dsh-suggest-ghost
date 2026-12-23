@@ -4,17 +4,18 @@
  *
  * ## 它挡的是哪几类事故
  *
- * 1. **白烧三趟 doomed 请求**。默认 `maxOutputTokens = 512` 遇上推理模型时，思考
+ * 1. **白烧三趟 doomed 请求**。旧默认 `maxOutputTokens = 512` 遇上推理模型时，思考
  *    token 会先把预算吃光 ⇒ 终止帧 `finish.kind === 'max-tokens'`。修复前这条错误
- *    走的是**常规重试链**（`maxAttempts = 3`），同一份 512 预算被重发三次，每回合
+ *    走的是**常规重试链**（`maxAttempts = 3`），同一份预算被重发三次，每回合
  *    白烧三趟注定失败的推理请求，而界面上什么都没发生（#165 的证据链第 4 条）。
  *    修法是「撞顶即放大预算、同回合只重发一次、不占常规重试预算」。
  * 2. **降级判据漂成报文匹配**。撞顶是 `FinishReason.kind` 的直接转写，判据必须是
  *    稳定 code（本仓口径 *never parse the result; route on code*，见
  *    `src/generate.ts` 的 `isUnsupportedEffort` 上方那段）。一旦有人把它写成
  *    `/maxOutputTokens/`，改一句措辞就静默失效，而失效形态正是"用户又回到装了没反应"。
- * 3. **放大变成烧 token 的死循环**。放大现在会**连续进行**（512→1024→2048→4096，
- *    见下方 `escalateMaxTokens` 上方那张实测表：1024 这一跳救不回重推理模型），
+ * 3. **放大变成烧 token 的死循环**。放大现在会**连续进行**（如 512→1024→2048→4096；
+ *    默认 1024 起为 1024→2048→4096，见下方 `escalateMaxTokens` 上方那张实测表：
+ *    1024 这一跳救不回重推理模型），
  *    所以终止性不能再靠「只重发一次」的布尔闸门，而靠 `escalateMaxTokens` 的两条
  *    停止条件 + `ceiling` 的结构上界。这里同时钉住**结构**（两处共用一个纯函数、
  *    不再有布尔闸门）与**行为**（逐跳到 ceiling 后不再涨、不无限重试）。
@@ -25,7 +26,7 @@
  *
  * 本文件全部是 PASS/FAIL 判定，没有 NOT-COVERED 分支：它驱动的是构建产物里
  * 的真实函数（`lib/generate.js`），不需要宿主、网络或 DOM。**真宿主**那条
- * （推理模型 + 默认 512 跑一个完成回合、截图）不在本脚本能力范围内，见 PR 说明。
+ * （推理模型 + 默认预算 1024 跑一个完成回合、截图）不在本脚本能力范围内，见 PR 说明。
  *
  * ## 为什么从 lib/ 导入
  *
@@ -89,7 +90,7 @@ const baseConfig = (over = {}) => ({
   provider: 'p-smoke',
   model: 'm-smoke',
   maxInputBytes: 4096,
-  maxOutputTokens: 512,
+  maxOutputTokens: 1024,
   timeoutMs: 5000,
   maxTranscriptChars: 12000,
   maxSuggestionChars: 240,
@@ -124,6 +125,15 @@ const fakeCtx = (script) => {
 const abortOf = () => new AbortController().signal;
 
 // ── 1. 判据：只认 code，不认报文 ────────────────────────────────────────────────
+await run('默认 maxOutputTokens：schema 与 readVolatile 兜底一致（= 1024）', () => {
+  const schema = /maxOutputTokens:\s*z\.natural\(\)\.min\(1\)\.default\((\d+)\)/.exec(read('src/index.ts'));
+  assert.ok(schema !== null, 'src/index.ts 里找不到 maxOutputTokens 的 schema 定义');
+  const reads = [...read('src/generate.ts').matchAll(/readVolatile\((?:raw|config)\.maxOutputTokens,\s*(\d+)\)/g)].map((m) => m[1]);
+  assert.equal(reads.length, 1, `src/generate.ts 应有 1 处 maxOutputTokens readVolatile，实得 ${reads.length}`);
+  assert.equal(reads[0], schema[1], `readVolatile 兜底 ${reads[0]} 与 schema 默认 ${schema[1]} 不一致`);
+  assert.equal(schema[1], '1024', 'maxOutputTokens 的默认值应为 1024');
+});
+
 await run('isMaxTokensStop：认稳定 code；报文相同但没有 code 的错误**不算**', () => {
   const coded = new Error('whatever wording'); coded.code = MAX_TOKENS_STOP_CODE;
   assert.equal(isMaxTokensStop(coded), true, '带 code 的撞顶错误必须被判中');
@@ -138,7 +148,7 @@ await run('isMaxTokensStop：认稳定 code；报文相同但没有 code 的错�
 
 await run('escalateMaxTokens：2 倍步长、ceiling 封顶、可连续放大（纯函数两条停止条件）', () => {
   // 步长：每一跳 ×2（这是「思考占比约一半」的最小整数倍，见 src 注释）。
-  assert.equal(escalateMaxTokens(512), 1024, '默认 512 应放到 1024');
+  assert.equal(escalateMaxTokens(512), 1024, '512 应放到 1024');
   assert.equal(escalateMaxTokens(1024), 2048);
   assert.equal(escalateMaxTokens(2048), MAX_TOKENS_ESCALATION_CEILING, '2048×2 恰好落到上限');
 
@@ -152,7 +162,8 @@ await run('escalateMaxTokens：2 倍步长、ceiling 封顶、可连续放大（
   assert.equal(escalateMaxTokens(Number.NaN), undefined, 'NaN 不放大');
   assert.equal(escalateMaxTokens(-8), undefined, '负数不放大');
 
-  // **连续性**（#165 方案 (a) 的核心）：从默认 512 起必须能连放到 4096。
+  // **连续性**（#165 方案 (a) 的核心）：从 512 起必须能连放到 4096
+  // （新默认 1024 起是 1024→2048→4096 两步）。
   // 实测 1024 救不回重推理模型（512/1024/2048 全是 choices=0，只有 4096 出结果），
   // 所以「只放大一次」的旧设计在这条断言下必须红。
   const chain = [];
@@ -187,16 +198,16 @@ await run('建议：首次撞顶 ⇒ 第二次 maxTokens 更大，且该回合�
   // issue 验收原句：第二次请求的 maxTokens **大于**首次。
   assert.equal(ctx.calls.length, 2, `撞顶后应只重发一次（总请求数 ≤ 2），实得 ${ctx.calls.length}`);
   const [first, second] = ctx.calls;
-  assert.equal(first.maxTokens, 512, '首次请求用的是配置预算');
+  assert.equal(first.maxTokens, 1024, '首次请求用的是配置预算（新默认）');
   assert.ok(second.maxTokens > first.maxTokens,
     `第二次的 maxTokens 必须**大于**首次；实得 ${first.maxTokens} → ${second.maxTokens}`);
-  assert.equal(second.maxTokens, 1024, '默认 512 放大一次应落在 1024');
+  assert.equal(second.maxTokens, 2048, '默认 1024 放大一次应落在 2048');
 
   // 两笔账分开：放大重发**不占**常规重试预算 ⇒ attempts 仍是 1。
   assert.equal(result.metrics.attempts, 1,
     `放大重发不是常规重试，attempts 必须还是 1（实得 ${result.metrics.attempts}）`);
   assert.equal(result.metrics.maxTokensEscalated, true, '画像要记下"这一次放大过"');
-  assert.equal(result.metrics.maxTokens, 1024, '画像记的必须是**实际请求**的预算');
+  assert.equal(result.metrics.maxTokens, 2048, '画像记的必须是**实际请求**的预算');
   assert.equal(result.suggestion?.text, '看一下失败原因', '放大之后仍然要出建议');
 });
 
@@ -212,21 +223,21 @@ await run('建议：连续撞顶 ⇒ 逐跳放大到 ceiling，之后不再放�
   assert.equal(caught.code, MAX_TOKENS_STOP_CODE, `抛出的错误必须带稳定 code；实得 ${String(caught.code)}`);
   assert.equal(isMaxTokensStop(caught), true, '抛出的错误要能被判据认出来（客户端/宿主侧同一判据）');
 
-  // **#165 方案 (a) 的核心性质**：放大可以连续发生，预算序列是 512→1024→2048→4096
+  // **#165 方案 (a) 的核心性质**：放大可以连续发生，预算序列是 1024→2048→4096
   // 的几何链，到 ceiling 后**不再涨**（这是防死循环的那条）。
   const budgets = ctx.calls.map((c) => c.maxTokens);
   const ladder = [...new Set(budgets)];
-  assert.deepEqual(ladder, [512, 1024, 2048, MAX_TOKENS_ESCALATION_CEILING],
+  assert.deepEqual(ladder, [1024, 2048, MAX_TOKENS_ESCALATION_CEILING],
     `预算必须逐跳放大到 ceiling；实得 ${budgets.join(',')}`);
-  // 放大次数：正好 3 次（512→1024→2048→4096），且之后一律沿用 4096。
+  // 放大次数：正好 2 次（1024→2048→4096），且之后一律沿用 4096。
   const escalations = budgets.filter((v, i) => i > 0 && v > budgets[i - 1]).length;
-  assert.equal(escalations, 3, `从 512 起应放大 3 次到 ceiling；实得 ${escalations} 次（budgets=${budgets.join(',')}）`);
+  assert.equal(escalations, 2, `从 1024 起应放大 2 次到 ceiling；实得 ${escalations} 次（budgets=${budgets.join(',')}）`);
   // **终止性**：到 ceiling 后不许再涨（否则就是烧 token 的死循环）。
   const tail = budgets.slice(budgets.findIndex((v) => v === MAX_TOKENS_ESCALATION_CEILING));
   assert.ok(tail.every((v) => v === MAX_TOKENS_ESCALATION_CEILING),
     `到达 ceiling 后不得再放大；实得 ${budgets.join(',')}`);
-  assert.ok(budgets.length <= 3 + 3,
-    `总请求数上界 = 3 次放大 + maxAttempts(3) 常规；实得 ${budgets.length}`);
+  assert.ok(budgets.length <= 2 + 3,
+    `总请求数上界 = 2 次放大 + maxAttempts(3) 常规；实得 ${budgets.length}`);
 });
 
 await run('建议：非撞顶错误**不**触发放大（判据不许外溢成"什么错都放大"）', async () => {
@@ -242,7 +253,7 @@ await run('建议：非撞顶错误**不**触发放大（判据不许外溢成"�
   }
   assert.ok(caught !== undefined, '真实失败必须抛出');
   const budgets = ctx.calls.map((c) => c.maxTokens);
-  assert.ok(budgets.every((v) => v === 512),
+  assert.ok(budgets.every((v) => v === 1024),
     `非撞顶错误不得放大预算；实得 ${budgets.join(',')}`);
 });
 
@@ -271,10 +282,10 @@ await run('续写：连续撞顶 ⇒ 逐跳放大到 ceiling，之后不再放�
   const budgets = ctx.calls.map((c) => c.maxTokens);
   // 与建议路径同一条几何链（两处共用 escalateMaxTokens ⇒ 形状必须一致）。
   const ladder = [...new Set(budgets)];
-  assert.deepEqual(ladder, [512, 1024, 2048, MAX_TOKENS_ESCALATION_CEILING],
+  assert.deepEqual(ladder, [1024, 2048, MAX_TOKENS_ESCALATION_CEILING],
     `续写预算必须逐跳放大到 ceiling；实得 ${budgets.join(',')}`);
   const escalations = budgets.filter((v, i) => i > 0 && v > budgets[i - 1]).length;
-  assert.equal(escalations, 3, `续写从 512 起应放大 3 次到 ceiling；实得 ${escalations}（budgets=${budgets.join(',')}）`);
+  assert.equal(escalations, 2, `续写从 1024 起应放大 2 次到 ceiling；实得 ${escalations}（budgets=${budgets.join(',')}）`);
   const tail = budgets.slice(budgets.findIndex((v) => v === MAX_TOKENS_ESCALATION_CEILING));
   assert.ok(tail.every((v) => v === MAX_TOKENS_ESCALATION_CEILING),
     `续写到达 ceiling 后不得再放大；实得 ${budgets.join(',')}`);
