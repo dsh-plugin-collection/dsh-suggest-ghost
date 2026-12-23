@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### 新增
 
-- **内核 `0.3.0-rc.4` 登记进代次表**（Gitea #241 四续，2026-12-22）。宿主把 `latest` 与 `next`
+- **内核 `0.3.0-rc.4` 登记进代次表**（对应提交 [`8196413`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/8196413)，2026-12-22）。宿主把 `latest` 与 `next`
   都指到了 rc.4；**同元组换 rc 不需要动任何声明**——`engines.dsh` 的 `>=0.3.0-rc.1 <0.4.0-0`
   与六枚 peer 的 `^0.3.0-rc.1` 在两种 semver 口径下都覆盖它（用 rc.4 自己的
   `evaluatePluginCompatibility` 实测判 MET）。升级指南索引的最上一节仍是 `v0.3.0-rc.2`
@@ -29,16 +29,24 @@ All notable changes to this project will be documented in this file.
 | `node scripts/cross-kernel/gui-round.ts --gen 0.3.0-rc.4` | **verdict PASS**：`shown=true` / 4 字符；截图 `docs/cross-kernel-shots/0.3.0-rc.4-ui-ghost.png`（822×232 / 12744 B，含正文） |
 | 量具改动自证 | 前十三代的 `found`/`shapes`/`applyRan`/`loaderMounted`/`registrationCount`/`verdict` 六项与 2026-12-17 全量产物**逐项相同**；`registrationCount` rc.4 = 29 |
 
+### 修复
+
+- **Cordis 4.2 上取不到应用根上下文**（对应提交 [`6ad28fc`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/6ad28fc)）。Cordis 4.2（随 DSH `0.3.0-rc.4` 一起来）只通过 `Context.root` 暴露应用根，`ctx.root` 不再是它；改用 Cordis 符号取。修前在 Cordis 4.2.1 上 `root-context-smoke` 2/2 红、`pump-hmr-escape-smoke` 4/5。
+
+- **切到别的会话再切回来，本会话的建议文字被顶掉**（对应提交 [`1674b62`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/1674b62)）。单个全局 `_push` cell 广播给每个 client，别的会话完成时会覆盖本会话的 ghost；改为按会话归位。另要求 `overlay.isPainted` 才复用已显示内容键 —— composer 重挂载会把 overlay 摘掉。修前 4 组红、修后 6 组绿。
+
 ### 变更
 
-- **默认参数调整：`maxOutputTokens` 默认值 512 → 1024、`historyMinChars` 默认值 1 → 2**（2026-12-23）。
+- **默认参数调整**（2026-12-23）：`maxOutputTokens` 默认值 512 → 1024、`historyMinChars` 默认值 1 → 2。
   `maxOutputTokens` 提到 1024 后，推理模型从默认预算起步最多两跳到 4096（不再是 512 起步的三跳）；
   `historyMinChars` 提到 2 后，输入一个字符不再触发历史前缀补全。宿主 schema、`generate.ts` 的
   `readVolatile` 兜底、客户端 boot 与解析兜底同步更新，冒烟钉住各处的默认值一致。
 
 ### English
 
-- **Kernel `0.3.0-rc.4` registered** (Gitea #241, fourth continuation): a same-tuple rc needs no declaration change, the four faces rerun green 14 / 0 / 0, and the GUI face passes with a real screenshot.
+- **Kernel `0.3.0-rc.4` registered** ([`8196413`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/8196413)): a same-tuple rc needs no declaration change, the four faces rerun green 14 / 0 / 0, and the GUI face passes with a real screenshot.
+- **fix** **Root context on Cordis 4.2**. Cordis 4.2 (shipped with DSH `0.3.0-rc.4`) exposes the application root only through `Context.root`; the plugin now resolves it through the Cordis symbol. `root-context-smoke` was 2/2 red before the fix.
+- **fix** **A session's own ghost text survives switching sessions**. A single global `_push` cell was broadcast to every client, so another session completing replaced this one's suggestion; it is now per-session. Reusing the shown content key also requires `overlay.isPainted`.
 - **Default changes: `maxOutputTokens` 512 → 1024 and `historyMinChars` 1 → 2** (2026-12-23). Reasoning models now start from 1024 tokens (at most two escalations to 4096 instead of three), and one-character drafts no longer trigger history completion.
 
 ## [0.15.0] - 2026-12-17
