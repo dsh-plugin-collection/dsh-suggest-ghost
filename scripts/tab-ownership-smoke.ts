@@ -955,8 +955,11 @@ if (!fresh.ok) {
       F.loadError === undefined && F.writes.length === 0 && F.afterDraft === '' ? B.PASS : B.FAIL,
       `writes=${JSON.stringify(F.writes)} draftAfter=${JSON.stringify(F.afterDraft)}`
       + `（屏幕上是 ${JSON.stringify(F.before?.afterTamperText)}，槽里是 ${JSON.stringify(SUGG_TEXT)}）`);
-    record('F2 【绿】不同源时也**不吞键**，且浮层留着（用户看见的那句还在）',
-      F.loadError === undefined && F.pluginPrevented === false && F.pluginStopped === false ? B.PASS : B.FAIL,
+    // F2 的口径随「焦点闸放宽」改过：不同源 ⇒ 放弃**写入**，但键仍然吞下
+    // （否则焦点遍历会把 Tab 带走，幽灵还在屏幕上、焦点却已经跳走 —— 用户报的就是
+    // 这个）。浮层留着：用户看见的那句还在，下一次按键仍按屏幕上的状态仲裁。
+    record('F2 【绿】不同源时**吞键不写字**，且浮层留着（用户看见的那句还在）',
+      F.loadError === undefined && F.pluginPrevented === true && F.pluginStopped === true ? B.PASS : B.FAIL,
       `pluginPrevented=${F.pluginPrevented} pluginStopped=${F.pluginStopped} overlayText(after)=${JSON.stringify(F.overlayTextAfter)}`);
     record('F3 【绿】放弃时留痕：`tab-abandon: reason=painted-mismatch`',
       F.loadError === undefined && F.traces.some((l) => l.includes('tab-abandon') && l.includes('painted-mismatch')) ? B.PASS : B.FAIL,

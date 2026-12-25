@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 修复
+
+- **幽灵在画时 Tab 被焦点导航抢走**：焦点闸原先只认输入框本体，焦点一旦落在工具条控件
+  （如 + 按钮）上，按 Tab 就只把焦点带去下一个控件，屏幕上挂着的幽灵补不进去。现在只要
+  幽灵在画，Tab 归采纳：焦点在同一张 composer 卡片内的控件上、或根本没有焦点，都照采纳；
+  帧闸 / 同源闸判否时吞键不写字，焦点不再跳走。判据见 `isWithinComposerCard` 与
+  `onKeyDown` 内两处闸。
+
 ## [0.16.0] - 2026-12-23
 
 ### 新增
