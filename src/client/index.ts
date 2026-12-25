@@ -680,6 +680,21 @@ function isComposerTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * 焦点节点是否与当前输入框同处一张 composer 卡片内（工具条那排也算）。
+ *
+ * `[data-input-scroll]`（滚动区）与工具条行（+ 按钮 / 访问模式 / 发送按钮所在）的
+ * 公共祖先是 composer 卡片；`onKeyDown` 的放宽焦点闸用它判定「焦点还在 composer
+ * 这一圈」：幽灵在画时，焦点落在卡片内的控件上（刚从输入框 Tab 出来、或点过工具条）
+ * 仍算 composer 内；卡片外（侧栏、弹层、菜单）照旧让给原生焦点导航。
+ */
+function isWithinComposerCard(el: Element | null): boolean {
+  if (el === null) return false;
+  const scroll = document.querySelector('[data-input-scroll]');
+  const card = scroll?.parentElement ?? null;
+  return card !== null && card.contains(el);
+}
+
+/**
  * 停顿续写的**现场读数**（Gitea #214 R2）：页面可见性 + 会话输入框是否当前活动。
  *
  * 具名 + 可注入，形状照 `dsh-group-status/src/client/cross-plugin-summary.ts:73` 的
@@ -3756,6 +3771,10 @@ function applyBody(ctx: Context): void {
    *  - 反向风险：宿主 composer 自己在**冒泡**里 `stopPropagation()` ⇒ 本处理器拿不到事件
    *    ⇒ 采纳彻底失效。这一条是迁移前必须实测定量的东西，证据见
    *    `scripts/tab-ownership-smoke.ts` 与 PR 描述。
+   *  - 焦点闸（本单放宽）：幽灵在画时 Tab 同样归采纳 —— 焦点落在同一张 composer 卡片
+   *    内的控件上（+ / 访问模式 / 发送按钮那一排），或根本没有焦点，都照采纳；卡片外
+   *    （侧栏、弹层、菜单）的焦点才让给原生遍历。判据见 `onKeyDown` 与
+   *    `isWithinComposerCard`。
    *
    * composition 事件仍走捕获（`:3180` 那条成文理由只对 composition 成立），见注册处。
    */
@@ -3766,11 +3785,24 @@ function applyBody(ctx: Context): void {
     if (shouldYieldKey(event)) return;
     if (event.isComposing) return;
     if (shown === null) return;
-    // 焦点必须在会话输入框内（textarea 或 0.1.2 contenteditable composer）。
+    // ── 焦点闸（本单放宽）────────────────────────────────────────────────────
+    // 旧判据：activeElement 必须是输入框本体（textarea / contenteditable）。于是
+    // 焦点一旦落在工具条上（Tab 从输入框跳去、或点过 + 之后焦点归还到触发器），
+    // 这一键就整条让给原生焦点遍历 —— 幽灵还挂在屏幕上，Tab 却把焦点带走了，
+    // 用户看到的是「按 Tab 不是补全」。
+    // 新判据：幽灵在画时，Tab 归采纳，焦点导航让位：
+    //  a) 输入框本体（同旧）；
+    //  b) 同一张 composer 卡片内的任何控件（见 {@link isWithinComposerCard}）；
+    //  c) 没有焦点（body / null）——幽灵在画而键盘还没进输入框，同样归采纳。
+    // 卡片外（侧栏、弹层、菜单里的焦点）仍让给原生遍历：那些地方的 Tab 是导航。
     const focused = document.activeElement;
-    if (!(focused instanceof HTMLTextAreaElement)
-      && !(focused instanceof HTMLElement && focused.isContentEditable)) return;
-    if (!isComposerTarget(focused)) return;
+    const onEditable = (focused instanceof HTMLTextAreaElement)
+      || (focused instanceof HTMLElement && focused.isContentEditable);
+    if (onEditable) {
+      if (!isComposerTarget(focused)) return;
+    } else if (focused !== null && focused !== document.body) {
+      if (!isWithinComposerCard(focused instanceof Element ? focused : null)) return;
+    }
     const content = shown.content;
     // CAS 基线：这份 content **计算时**所用的草稿快照（文本 + 宿主 draftRev）。
     const base = shown.base;
@@ -3844,6 +3876,11 @@ function applyBody(ctx: Context): void {
         traceOnce('accept-gate-tab', gate.reason,
           ` kind=${content.kind} ${frameHintFields(content.frame)}`
           + ` ghostChars=${acceptTarget(content).length} draftChars=${base.draft.length}`);
+        // 帧闸拒绝时**不写**，但键仍然吞下：这一帧的 Tab 已经归幽灵（焦点闸上面刚
+        // 判过「幽灵在画」），交还给原生焦点遍历就是「焦点跳走、幽灵还在」的那次报修。
+        // 理由留在 trace 里，键位语义见 #38 与 docs/keybinding-settings-design.md。
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
       traceClear('accept-gate-tab', null);
@@ -3873,6 +3910,9 @@ function applyBody(ctx: Context): void {
           ` kind=${content.kind} paintedChars=${source.paintedChars}`
           + ` acceptedChars=${source.acceptedChars} draftChars=${base.draft.length}`
           + ` ${frameHintFields(content.frame)}`);
+        // 同源闸同上：不写、但吞键（理由与 #38 帧闸那条注释相同）。
+        event.preventDefault();
+        event.stopPropagation();
         return;
       }
       traceClear('tab-abandon', null);
