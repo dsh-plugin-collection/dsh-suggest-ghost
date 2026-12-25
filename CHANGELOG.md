@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.17.0-beta.0] - 2026-12-25
+
 ### 发布摘要
 
 - **feat** **声明面收口：`engines.dsh` 与 6 枚 peer 改由代次表推导，末段上界抬到 `<0.5.0-0`**（Gitea #254，提交 [`e2d2b39`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/e2d2b39)）。此前两处都是手写的：上界卡在 `<0.4.0-0` 把整条 0.4 线关在门外，caret 并集又漏放 `0.1.3` / `0.1.6` 这些没跑过的代次，而 ≤0.2.0 的内核**只读 peer** ⇒ 只修 engines 等于把门修在没人走的那一侧。现在两侧同出一份推导，方向判据钉进闸里。
