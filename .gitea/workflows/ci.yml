@@ -1,0 +1,76 @@
+# CI 门禁：`npm test`（= `npm run build && npm run test:smoke`）。
+#
+# 闭合两条工单的「结构性尾巴」：
+#   · #178「没有 test 脚本、没有 CI」—— test 脚本进 package.json，本文件进 .gitea/workflows/；
+#   · #233「test:smoke 不先 build，旧产物照样 exit 0」—— test 脚本把 build 放在链首，
+#     CI 跑的就是这条链，绿必然对应刚从 src 产出的 lib/。
+#
+# 语法参照 dsh-gitea-dispatch/.gitea/workflows/ci.yml（同实例上**唯一被跑绿过**的形态：
+# dsh-runner 标签 + 手写 clone + github.token，2026-12-22 仍有 success run）。
+# 不参照 dsh-later 的 actions/checkout@v4 + pnpm/action-setup 形态：那套在本实例
+# 从未被认领过（45 条 run 全 cancelled），Marketplace 可达性也未验证过。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  # 同一分支/PR 的旧运行直接取消：CI 绿必须代表「最新那一版绿」。
+  group: ci-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: 门禁（build + test:smoke）
+    # ⚠️ 待核①（runner 标签）：`dsh-runner` 是 dsh-plugins org 唯一在线 runner 的标签
+    # （name=dsh-plugins-org，2026-12-23 经 /api/v1/orgs/dsh-plugins/actions/runners 确认）。
+    # 本仓此前 0 条 run 历史，首跑即验证；若一直 queued 不动，按 dsh-gitea-dispatch 文件头
+    # 的三条 API 复查路径排查（org runners / repo runners / job 的 labels+runner_id）。
+    runs-on: [dsh-runner]
+    # 实测量级：build ≈3s，test:smoke ≈2–3.5min（97 段链）；npm install 视 registry 而定。
+    # 15 分钟 = 对安装环节的抖动留余量，正常路径远用不满。
+    timeout-minutes: 15
+
+    steps:
+      - name: 0. node 版本必须满足 package.json 的 engines
+        # engines: ^22.19 || >=24；test:smoke 全链依赖 --experimental-strip-types。
+        # 版本不对时在这里报清楚「是 runner 的 node 不满足」，而不是让 97 段链用语法错误暗示。
+        run: |
+          node -e '
+            const [maj, min] = process.versions.node.split(".").map(Number);
+            const ok = (maj === 22 && min >= 19) || maj >= 24;
+            if (!ok) {
+              console.error("✗ runner 的 node " + process.versions.node + " 不满足 engines ^22.19 || >=24");
+              process.exit(1);
+            }
+            console.log("✓ node " + process.versions.node);
+          '
+
+      - name: 1. 检出（手写 clone；private 仓 + Marketplace 可达性未验证，不用 actions/checkout）
+        env:
+          GITEA_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [ -n "$(ls -A . 2>/dev/null)" ]; then
+            echo "工作区非空（runner 已放置内容），跳过 clone："
+            ls -A | head -20
+            exit 0
+          fi
+          REF="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          HOST="${GITHUB_SERVER_URL#*://}"
+          URL="http://oauth2:${GITEA_TOKEN}@${HOST}/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth=1 --branch "$REF" "$URL" .
+          # token 不进 .git/config（`git remote -v` 会把它打出来）。
+          git remote set-url origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          echo "✓ 检出 ${REF} @ $(git rev-parse --short HEAD)"
+
+      - name: 2. 依赖（npm 全量装）
+        # ⚠️ 待核②（装法）：runner 镜像里有没有 pnpm **未验证**（dsh-gitea-dispatch 同款结论），
+        # 所以用 npm。代价：pnpm-lock.yaml 在 CI 里不被消费，依赖按 package.json 的范围现解析；
+        # 若要 lockfile 冻结语义，得先在 runner 上立住 pnpm（corepack 亦未验证），再换这步。
+        run: npm install --no-save --no-audit --no-fund
+
+      - name: 3. npm test（build 先行 ⇒ 冒烟跑在刚产出的 lib/ 上，#233 在此闭合）
+        run: npm test
