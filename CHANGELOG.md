@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 发布摘要
+
+- **feat** **声明面收口：`engines.dsh` 与 6 枚 peer 改由代次表推导，末段上界抬到 `<0.5.0-0`**（Gitea #254，提交 [`e2d2b39`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/e2d2b39)）。此前两处都是手写的：上界卡在 `<0.4.0-0` 把整条 0.4 线关在门外，caret 并集又漏放 `0.1.3` / `0.1.6` 这些没跑过的代次，而 ≤0.2.0 的内核**只读 peer** ⇒ 只修 engines 等于把门修在没人走的那一侧。现在两侧同出一份推导，方向判据钉进闸里。
+- **feat** **登记 `0.3.0-rc.5` 与 `0.4.0-alpha.1`**。rc.5 与 rc.4 逐格同形；0.4 是换线，三个探针形状不变但取证行号要重写。四面重跑 **绿 16 / 红 0 / 未判定 0**，两代 UI 面均 verdict PASS，前十四代六项读数逐项未变。
+- **fix** **幽灵在画时 Tab 被焦点导航抢走**（Gitea #255，提交 [`f20b361`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/f20b361)）。焦点闸原先只认输入框本体，焦点落到工具条控件上时按 Tab 只移动焦点、建议补不进去。现在焦点在同一张 composer 卡片内（或根本没有焦点）都算数，帧闸/同源闸判否时也吞键不写字。
+- **chore** **本地工具链基线抬到 `0.4.0-alpha.1`**（提交 [`58d4521`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/58d4521)）。**产物逐字不变**——`build.ts` 用 `packages: 'external'`，node_modules 一律不进包；这条只影响本地类型面与冒烟台架。
+
+### English
+
+- **The declaration face is now derived from the generation ledger, and the tail ceiling moves to `<0.5.0-0`** (Gitea #254, [`e2d2b39`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/e2d2b39)). `engines.dsh` and the six kernel-scoped peers were hand-written and had drifted apart: `<0.4.0-0` shut the whole 0.4 line out (`0.4.0-alpha.1 > 0.4.0-0` in semver), while the caret union admitted `0.1.3` / `0.1.6` — generations that were never run — and kernels ≤0.2.0 read **peers only**, so tightening engines alone fixed the door nobody walks through. Both sides now come from one derivation, and the direction (what must pass, what must be blocked) is pinned in a gate.
+- **Generations `0.3.0-rc.5` and `0.4.0-alpha.1` registered.** rc.5 is cell-for-cell identical to rc.4; 0.4 is a line change where the probe shapes hold but the evidence line numbers move. All four faces rerun **green 16 / red 0 / undetermined 0**, the GUI face passes on both, and the first fourteen generations' six readouts are unchanged item by item.
+- **fix** **Tab was stolen by focus navigation while a ghost was on screen** (Gitea #255, [`f20b361`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/f20b361)). The focus gate only accepted the input itself, so once focus landed on a toolbar control, Tab merely moved focus and the pending suggestion never got written. Focus anywhere inside the same composer card (or no focus at all) now counts, and a failed frame/same-origin gate swallows the key instead of writing.
+- **chore** **The local toolchain baseline moves to `0.4.0-alpha.1`** ([`58d4521`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/58d4521)). **The artifact is byte-identical** — `build.ts` uses `packages: 'external'`, so nothing from `node_modules` is bundled; this only moves the local type surface and the smoke harness.
+
 ### 新增
 
 - **声明面收口：`engines.dsh` 与 6 枚 peer 改由代次表推导**（Gitea #254）。此前两处都是手写的，长出三条病：① 上界停在 `<0.4.0-0`，而 semver 里 `0.4.0-alpha.1 > 0.4.0-0`，整条 0.4 线被关在门外；② peer 用 caret 并集，`^0.1.2-rc.1` 展开成 `>=0.1.2-rc.1 <0.2.0-0`，把 `0.1.3` / `0.1.6` 这些**从没跑过**的代次一并放行——而 ≤0.2.0 的内核只读 peer、不读 engines，只修 engines 等于把门修在没人走的那一侧；③ 两侧不同源，rc.2–rc.5 是靠区间语义顺带放行的。现在 `engines.dsh` 与 6 枚 `@deepseek-ai/dsh-*` peer 都由 `scripts/cross-kernel/generations.ts` 推导（`scripts/cross-kernel/declaration.ts` + `scripts/sync-declaration.ts`），末段上界抬到 `<0.5.0-0`，`0.3.0` 与 `0.4.0` 两段在台账里写 `ceiling: '0.5.0-0'`。⇒ `0.1.3` / `0.1.6` / `0.2.2-alpha.1` / `0.3.0-alpha.1` 判假，`0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0` 判真，`0.5.0*` 接棒成新的拦截线。方向判据钉在 `declaration-ceiling-smoke`（5 条注入自证全部变红）。
