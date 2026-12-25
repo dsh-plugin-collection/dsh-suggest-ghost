@@ -60,7 +60,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 // 留痕自 2026-10-26 起分级：默认只有 warn/error 到达用户侧（心跳类走 console.debug 静默）。
 // 本脚本靠抓 `[ops-trace]` 文本断言行为，故在加载插件前把门槛放到 debug。
 // 这是**测试自己开档**，不改生产默认。
@@ -169,7 +169,7 @@ async function boot(label, opts = {}) {
 
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   const settings = new MemorySettings(root);
   // 回合在 apply **之前**补完：apply 之后补的事件会走 handleTurnEnd → pushToClient，
   // 于是「第一次 pull」读到的是已被写过的那一格（实测踩过：应答写变成 0 笔，A0 假红）。

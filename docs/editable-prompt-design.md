@@ -177,7 +177,7 @@ resolver 与留痕共用）。用途是回答「我改了提示词，这一轮�
 | 前置 | 读数 |
 |---|---|
 | 内核 | `0.2.2-rc.1`（`~/.npm/_npx/b86ed90107c62dab/node_modules/@deepseek-ai/dsh`） |
-| 插件 | 装的是 **`dsh-suggest-ghost@0.12.0-alpha.1`**（本支产物发 npm 的 test 版，dist-tag `pr183`） |
+| 插件 | 装的是 **`dsh-suggest-ghost@0.12.0-alpha.1`**（本支产物发 npm 的 test 版；当时挂在 dist-tag `pr183` 上 —— 那条 PR 合完它就该退，但 registry 的 granular token **删不掉** dist-tag，见 Gitea #258） |
 | profile | `testbox`，条目 `suggest-ghost` 在册，路由 `dsh-opendesign-go / deepseek-v4.1-flash-eco` |
 | 工作区 | `/home/user`，71 个既有会话 ⇒ composer 可 attach |
 

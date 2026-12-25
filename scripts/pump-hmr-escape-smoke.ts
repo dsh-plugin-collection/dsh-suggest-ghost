@@ -23,7 +23,7 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 import { apply as applyHost } from '../lib/index.js';
 
 const NS = 'suggest-ghost';
@@ -100,7 +100,7 @@ class FakeHmr extends Service {
 
 const root = new Context();
 if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-new SessionStore(root);
+installSessionStore(root);
 const settings = new MemorySettings(root);
 new FakeHmr(root);
 const session = root.sessions.create(SESSION, { meta: { cwd: process.cwd() } });

@@ -40,7 +40,7 @@
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 import { HOT_DRAIN_MAX_ATTEMPTS, apply as applyHost } from '../lib/index.js';
 
 const NS = 'suggest-ghost';
@@ -136,7 +136,7 @@ class MemorySettings extends Service {
 async function boot(seed = { turns: 2, userTexts: ['第一句', '第二句'] }) {
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   const settings = new MemorySettings(root);
   const session = root.sessions.create(SESSION, { meta: { cwd: process.cwd() } });
   for (let turn = 1; turn <= (seed.turns ?? 2); turn += 1) {

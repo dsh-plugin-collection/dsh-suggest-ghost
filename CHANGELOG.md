@@ -17,6 +17,22 @@ All notable changes to this project will be documented in this file.
   帧闸 / 同源闸判否时吞键不写字，焦点不再跳走。判据见 `isWithinComposerCard` 与
   `onKeyDown` 内两处闸。
 
+### 变更
+
+- **本地工具链的基线代次从 `0.2.0-rc.2` 抬到 `0.4.0-alpha.1`**（devDependencies 的 9 枚内核包，
+  另加 `dsh-session-store` / `dsh-session-data` 两枚台架依赖）。跨内核技能 §4 说过「声明支持到的
+  末代」与「本地单测跑的那一代」是两件事、两边都得跟上；此前一直停在 0.2.0-rc.2。
+  **产物逐字不变**（`lib/` 的 git diff 为空）——`build.ts` 用 `packages: 'external'`，
+  node_modules 里的东西一律不进包，所以这条只影响本地类型面与冒烟台架，不影响用户。
+  抬代次撞上一处真实的内核改动：`@deepseek-ai/dsh-session` 从 **0.3.0** 起不再导出
+  `Session` / `SessionStore`，实现搬去 `dsh-session-store`，创建会话也从同步的
+  `create(id, options)` 拆成 `prepare(data)` → `enter` → `announce`。20 处冒烟调用点因此需要台架，
+  新增 `scripts/lib/session-harness.ts` 把旧形状补回去（`src/` 一处都不引它）。
+  ⚠️ 台架第一版**漏传 `meta.origin`**，`audience-scope-e2e` 的 C / C2 两格当场判红——
+  子代理与侧边会话都退化成普通会话。这条是台架自己的 bug，被那两格抓住。
+  附带收益：C2（`origin: 'side'`）在 0.2.0-rc.2 上因会话头校验只认 `'subagent'` 而**判不了**
+  （记 NOT-COVERED），抬代次后它成为真判据，8 格全过。
+
 ## [0.16.0] - 2026-12-23
 
 ### 新增
