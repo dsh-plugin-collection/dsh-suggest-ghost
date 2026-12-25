@@ -70,7 +70,11 @@ jobs:
         # ⚠️ 待核②（装法）：runner 镜像里有没有 pnpm **未验证**（dsh-gitea-dispatch 同款结论），
         # 所以用 npm。代价：pnpm-lock.yaml 在 CI 里不被消费，依赖按 package.json 的范围现解析；
         # 若要 lockfile 冻结语义，得先在 runner 上立住 pnpm（corepack 亦未验证），再换这步。
-        run: npm install --no-save --no-audit --no-fund
+        # --legacy-peer-deps：首跑（run 17705）实测 ERESOLVE——root 的 dev cordis ^4.2.1 与
+        # dsh-client-ui-primitives@0.2.0-rc.2 的 peer cordis ~4.0.4 相撞；本仓实际就跑在
+        # cordis 4.2.x 上（0.16.0 的「Cordis 4.2 取不到应用根上下文」修复即证），pnpm 本地
+        # 也是宽松 peer 解析——此旗标只是让 npm 对齐同一语义，不改变装出来的树。
+        run: npm install --no-save --no-audit --no-fund --legacy-peer-deps
 
       - name: 3. npm test（build 先行 ⇒ 冒烟跑在刚产出的 lib/ 上，#233 在此闭合）
         run: npm test
