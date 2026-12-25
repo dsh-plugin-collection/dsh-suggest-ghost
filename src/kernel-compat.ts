@@ -360,6 +360,9 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
       '2026-12-15 补测 0.3.0-rc.2：与 rc.1 的那份 **diff 为空** ⇒ 行号与形状逐字相同（Gitea #241 续）',
       '2026-12-17 补测 0.3.0-rc.3：与 rc.2 的那份 **diff 为空** ⇒ 行号与形状逐字相同（Gitea #241 三续）',
       '2026-12-22 补测 0.3.0-rc.4：与 rc.3 的那份 **diff 为空** ⇒ 行号与形状逐字相同（Gitea #241 四续）',
+      '2026-12-25 补测 0.3.0-rc.5：与 rc.4 的那份 **diff 为空** ⇒ 行号与形状逐字相同（Gitea #254）',
+      '2026-12-25 补测 0.4.0-alpha.1：同一文件与 rc.4 的 **diff 仍为空**（:62 / :80 / :93 / :98 / :104 /'
+      + ' :110 / :116，无 register）—— 换线没有动这一面（Gitea #254）',
     ],
     cells: {
       '0.1.2-rc.1': {
@@ -437,6 +440,18 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
         where: '~/dsh-versions/0.3.0-rc.4/node_modules/@deepseek-ai/dsh-settings/lib/types/index.d.ts:62,80-116'
           + '（与 rc.3 的那份 diff 为空 ⇒ 行号逐字相同，2026-12-22 实读）',
       },
+      '0.3.0-rc.5': {
+        variant: 'no-register',
+        basis: 'measured',
+        where: '~/dsh-versions/0.3.0-rc.5/node_modules/@deepseek-ai/dsh-settings/lib/types/index.d.ts:62,80-116'
+          + '（与 rc.4 的那份 diff 为空 ⇒ 行号逐字相同，2026-12-25 实读）',
+      },
+      '0.4.0-alpha.1': {
+        variant: 'no-register',
+        basis: 'measured',
+        where: '~/dsh-versions/0.4.0-alpha.1/node_modules/@deepseek-ai/dsh-settings/lib/types/index.d.ts:62,80-116'
+          + '（与 rc.4 的那份 diff 为空 ⇒ 行号逐字相同，2026-12-25 实读；换线没动这一面）',
+      },
     },
   },
   {
@@ -456,6 +471,9 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
       '2026-12-15 补测 0.3.0-rc.2：同文件 :100 / :114，与 rc.1 逐字同形（Gitea #241 续）',
       '2026-12-17 补测 0.3.0-rc.3：同文件 :100 / :114，与 rc.2 逐字同形（Gitea #241 三续）',
       '2026-12-22 补测 0.3.0-rc.4：同文件 :100 / :114，与 rc.3 逐字同形（Gitea #241 四续）',
+      '2026-12-25 补测 0.3.0-rc.5：同文件 :100 / :114，与 rc.4 逐字同形（Gitea #254）',
+      '2026-12-25 补测 0.4.0-alpha.1：同文件 :88（register）/ :102（Object.assign）—— **行号相对 rc.4 上移 12 行**，'
+      + '三件套 {then,catch,finally} 逐字同形 ⇒ 形状不变、坐标必须按本代重写（Gitea #254）',
     ],
     cells: {
       '0.1.2-rc.1': {
@@ -533,6 +551,19 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
         where: '~/dsh-versions/0.3.0-rc.4/node_modules/@deepseek-ai/dsh-session-projection/lib/index.js:100'
           + '（register）+ :114（Object.assign(dispose, {then,catch,finally})），与 rc.3 同形，2026-12-22 实读',
       },
+      '0.3.0-rc.5': {
+        variant: 'callable-thenable',
+        basis: 'measured',
+        where: '~/dsh-versions/0.3.0-rc.5/node_modules/@deepseek-ai/dsh-session-projection/lib/index.js:100'
+          + '（register）+ :114（Object.assign(dispose, {then,catch,finally})），与 rc.4 同形，2026-12-25 实读',
+      },
+      '0.4.0-alpha.1': {
+        variant: 'callable-thenable',
+        basis: 'measured',
+        where: '~/dsh-versions/0.4.0-alpha.1/node_modules/@deepseek-ai/dsh-session-projection/lib/index.js:88'
+          + '（register）+ :102（Object.assign(dispose, {then,catch,finally})）—— 三件套同形，'
+          + '但**行号相对 rc.4 的 :100 / :114 上移 12 行**，2026-12-25 实读',
+      },
     },
   },
   {
@@ -549,6 +580,8 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
       '2026-12-15 补测 0.3.0-rc.2：与 rc.1 的那份 diff 为空 ⇒ 仍在 :98、仍是直接数组（Gitea #241 续）',
       '2026-12-17 补测 0.3.0-rc.3：与 rc.2 的那份 diff 为空 ⇒ 仍在 :98、仍是直接数组（Gitea #241 三续）',
       '2026-12-22 补测 0.3.0-rc.4：与 rc.3 的那份 diff 为空 ⇒ 仍在 :98、仍是直接数组（Gitea #241 四续）',
+      '2026-12-25 补测 0.3.0-rc.5：与 rc.4 的那份 diff 为空 ⇒ 仍在 :98、仍是直接数组（Gitea #254）',
+      '2026-12-25 补测 0.4.0-alpha.1：同一文件与 rc.4 的 diff 为空 ⇒ 仍在 :98、仍是直接数组（Gitea #254）',
     ],
     cells: {
       '0.1.2-rc.1': {
@@ -626,6 +659,18 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
         where: '~/dsh-versions/0.3.0-rc.4/node_modules/@deepseek-ai/dsh-settings/lib/types/index.d.ts:98'
           + '（describe(options?): SettingsDescriptor[]；与 rc.3 的 diff 为空），2026-12-22 实读',
       },
+      '0.3.0-rc.5': {
+        variant: 'direct-array',
+        basis: 'measured',
+        where: '~/dsh-versions/0.3.0-rc.5/node_modules/@deepseek-ai/dsh-settings/lib/types/index.d.ts:98'
+          + '（describe(options?): SettingsDescriptor[]；与 rc.4 的 diff 为空），2026-12-25 实读',
+      },
+      '0.4.0-alpha.1': {
+        variant: 'direct-array',
+        basis: 'measured',
+        where: '~/dsh-versions/0.4.0-alpha.1/node_modules/@deepseek-ai/dsh-settings/lib/types/index.d.ts:98'
+          + '（describe(options?): SettingsDescriptor[]；与 rc.4 的 diff 为空），2026-12-25 实读',
+      },
     },
   },
   {
@@ -651,6 +696,10 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
       '`packages/api/settings-controller/src/models.ts:144`、service 仍是 `modelController`',
       '2026-12-22 补测 0.3.0-rc.4：同一棵树上 `models/catalog` grep 计数 1、' +
       '`session/modelCatalog` 计数 0；sourceLocation 与 service 与 rc.3 逐字相同',
+      '2026-12-25 补测 0.3.0-rc.5：同一棵树上 `models/catalog` grep 计数 1、'
+      + '`session/modelCatalog` 计数 0（Gitea #254）',
+      '2026-12-25 补测 0.4.0-alpha.1：同一棵树上 `models/catalog` grep 计数 1、'
+      + '`session/modelCatalog` 计数 0 —— 换线没有改这条端点名（Gitea #254）',
     ],
     cells: {
       '0.1.2-rc.1': {
@@ -736,6 +785,18 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
         basis: 'measured',
         where: '~/dsh-versions/0.3.0-rc.4/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
           + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-22 逐树实读',
+      },
+      '0.3.0-rc.5': {
+        variant: 'remote.models.catalog',
+        basis: 'measured',
+        where: '~/dsh-versions/0.3.0-rc.5/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
+          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-25 逐树实读',
+      },
+      '0.4.0-alpha.1': {
+        variant: 'remote.models.catalog',
+        basis: 'measured',
+        where: '~/dsh-versions/0.4.0-alpha.1/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
+          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-25 逐树实读',
       },
     },
   },

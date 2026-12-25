@@ -8,6 +8,7 @@
 | `<代次>-PASS.png` | 修复后：输入框里出现插件预测的浅灰文字（真模型输出） |
 | `<代次>-PASS-0.7.0.png` | **2026-10-27 在 `938048b`（0.7.0）构建上重拍**的同一条判据：composer 区域里的浅灰幽灵。取代旧 `<代次>-PASS.png` 的"当前性"（旧图保留作历史，理由见 `scripts/cross-kernel/FINDINGS.md` §8.2） |
 | `<代次>-namespace.png` | 修复前对照：同样操作、同样输入框，但**什么都没有**（建议推不到浏览器） |
+| `<代次>-ui-ghost.png` | **逐代登记时的 UI 面证据**（`scripts/cross-kernel/gui-round.ts`，`--shot` 的默认命名）：真沙箱实例 + 真 Chromium + 真模型回合，判据是 composer 区域里 `shown=true` 且正文非空。已有 `0.3.0-rc.1` … `0.4.0-alpha.1` 六张；逐代读数见 `../verification.md` 的表与 `../scripts/cross-kernel/FINDINGS.md` 各 § |
 | `0.1.1-rc.2-FAIL.png` | 0.1.1 挂载失败页：`pending (waiting for service: remote.settings)` |
 
 ## 0.1.1-rc.2 已从支持列表删除（2026-10-26）

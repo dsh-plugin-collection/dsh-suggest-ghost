@@ -737,8 +737,17 @@ function inlineSceneNow(): InlineScene {
 // 而不是只按拼法断言桶名存在。
 
 
-/** 光标是否位于输入框文本末尾：textarea 用 selectionStart/End，contenteditable 用 Selection API。 */
-function caretAtComposerEnd(el: HTMLElement): boolean {
+/**
+ * 光标是否位于输入框文本末尾：textarea 用 selectionStart/End，contenteditable 用 Selection API。
+ *
+ * 形参收 `Element | null` 而不是 `HTMLElement`：唯一的调用点在 `owner === 'word'` 那一支，
+ * 它手里是 `document.activeElement`。Gitea #255 放宽焦点闸之后，那个值**可能**是工具条上的
+ * 控件（也可能是 null），收窄不再跨得过去 —— 早先写成 `HTMLElement` 时这里报 TS2345，
+ * 而 `client-name-check-smoke` 把它算作「新增的实参类型错」。函数体只用到 `Element`
+ * 就有的成员（`textContent` / `lastChild` / `childNodes`），所以放宽不改变判定。
+ */
+function caretAtComposerEnd(el: Element | null): boolean {
+  if (el === null) return false;
   if (el instanceof HTMLTextAreaElement) {
     return el.selectionStart === el.value.length && el.selectionEnd === el.value.length;
   }
@@ -3801,7 +3810,7 @@ function applyBody(ctx: Context): void {
     if (onEditable) {
       if (!isComposerTarget(focused)) return;
     } else if (focused !== null && focused !== document.body) {
-      if (!isWithinComposerCard(focused instanceof Element ? focused : null)) return;
+      if (!isWithinComposerCard(focused)) return;
     }
     const content = shown.content;
     // CAS 基线：这份 content **计算时**所用的草稿快照（文本 + 宿主 draftRev）。

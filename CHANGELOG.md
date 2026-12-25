@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 新增
+
+- **声明面收口：`engines.dsh` 与 6 枚 peer 改由代次表推导**（Gitea #254）。此前两处都是手写的，长出三条病：① 上界停在 `<0.4.0-0`，而 semver 里 `0.4.0-alpha.1 > 0.4.0-0`，整条 0.4 线被关在门外；② peer 用 caret 并集，`^0.1.2-rc.1` 展开成 `>=0.1.2-rc.1 <0.2.0-0`，把 `0.1.3` / `0.1.6` 这些**从没跑过**的代次一并放行——而 ≤0.2.0 的内核只读 peer、不读 engines，只修 engines 等于把门修在没人走的那一侧；③ 两侧不同源，rc.2–rc.5 是靠区间语义顺带放行的。现在 `engines.dsh` 与 6 枚 `@deepseek-ai/dsh-*` peer 都由 `scripts/cross-kernel/generations.ts` 推导（`scripts/cross-kernel/declaration.ts` + `scripts/sync-declaration.ts`），末段上界抬到 `<0.5.0-0`，`0.3.0` 与 `0.4.0` 两段在台账里写 `ceiling: '0.5.0-0'`。⇒ `0.1.3` / `0.1.6` / `0.2.2-alpha.1` / `0.3.0-alpha.1` 判假，`0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0` 判真，`0.5.0*` 接棒成新的拦截线。方向判据钉在 `declaration-ceiling-smoke`（5 条注入自证全部变红）。
+- **登记 `0.3.0-rc.5` 与 `0.4.0-alpha.1` 两代内核**。rc.5 与 rc.4 **逐格同形**（`dsh-settings` 的 `index.d.ts` diff 为空、projection `register:100` / `Object.assign:114`）；0.4.0-alpha.1 是**换线**：三个探针形状不变，但 projection 的行号**上移 12 行**（`:88` / `:102`），取证坐标按本代重写。包集合 389 → 387（掉 8 进 6，18 个都不在插件面上）。四面重跑 **绿 16 / 红 0 / 未判定 0**，两代 UI 面 `gui-round` 均 **verdict PASS**（rc.5 与 0.4.0-alpha.1 各 13 字符，截图见 `docs/cross-kernel-shots/`）。形状闸 4 探针 × 16 代 = **64 格**逐格对齐。前十四代六项读数与 2026-12-22 的全量产物**逐项相同**。
+
 ### 修复
 
 - **幽灵在画时 Tab 被焦点导航抢走**：焦点闸原先只认输入框本体，焦点一旦落在工具条控件
