@@ -15,39 +15,10 @@ All notable changes to this project will be documented in this file.
 
 ### English
 
-- **The declaration face is now derived from the generation ledger, and the tail ceiling moves to `<0.5.0-0`** (Gitea #254, [`e2d2b39`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/e2d2b39)). `engines.dsh` and the six kernel-scoped peers were hand-written and had drifted apart: `<0.4.0-0` shut the whole 0.4 line out (`0.4.0-alpha.1 > 0.4.0-0` in semver), while the caret union admitted `0.1.3` / `0.1.6` — generations that were never run — and kernels ≤0.2.0 read **peers only**, so tightening engines alone fixed the door nobody walks through. Both sides now come from one derivation, and the direction (what must pass, what must be blocked) is pinned in a gate.
-- **Generations `0.3.0-rc.5` and `0.4.0-alpha.1` registered.** rc.5 is cell-for-cell identical to rc.4; 0.4 is a line change where the probe shapes hold but the evidence line numbers move. All four faces rerun **green 16 / red 0 / undetermined 0**, the GUI face passes on both, and the first fourteen generations' six readouts are unchanged item by item.
-- **fix** **Tab was stolen by focus navigation while a ghost was on screen** (Gitea #255, [`f20b361`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/f20b361)). The focus gate only accepted the input itself, so once focus landed on a toolbar control, Tab merely moved focus and the pending suggestion never got written. Focus anywhere inside the same composer card (or no focus at all) now counts, and a failed frame/same-origin gate swallows the key instead of writing.
-- **chore** **The local toolchain baseline moves to `0.4.0-alpha.1`** ([`58d4521`](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/58d4521)). **The artifact is byte-identical** — `build.ts` uses `packages: 'external'`, so nothing from `node_modules` is bundled; this only moves the local type surface and the smoke harness.
-
-### 新增
-
-- **声明面收口：`engines.dsh` 与 6 枚 peer 改由代次表推导**（Gitea #254）。此前两处都是手写的，长出三条病：① 上界停在 `<0.4.0-0`，而 semver 里 `0.4.0-alpha.1 > 0.4.0-0`，整条 0.4 线被关在门外；② peer 用 caret 并集，`^0.1.2-rc.1` 展开成 `>=0.1.2-rc.1 <0.2.0-0`，把 `0.1.3` / `0.1.6` 这些**从没跑过**的代次一并放行——而 ≤0.2.0 的内核只读 peer、不读 engines，只修 engines 等于把门修在没人走的那一侧；③ 两侧不同源，rc.2–rc.5 是靠区间语义顺带放行的。现在 `engines.dsh` 与 6 枚 `@deepseek-ai/dsh-*` peer 都由 `scripts/cross-kernel/generations.ts` 推导（`scripts/cross-kernel/declaration.ts` + `scripts/sync-declaration.ts`），末段上界抬到 `<0.5.0-0`，`0.3.0` 与 `0.4.0` 两段在台账里写 `ceiling: '0.5.0-0'`。⇒ `0.1.3` / `0.1.6` / `0.2.2-alpha.1` / `0.3.0-alpha.1` 判假，`0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0` 判真，`0.5.0*` 接棒成新的拦截线。方向判据钉在 `declaration-ceiling-smoke`（5 条注入自证全部变红）。
-- **登记 `0.3.0-rc.5` 与 `0.4.0-alpha.1` 两代内核**。rc.5 与 rc.4 **逐格同形**（`dsh-settings` 的 `index.d.ts` diff 为空、projection `register:100` / `Object.assign:114`）；0.4.0-alpha.1 是**换线**：三个探针形状不变，但 projection 的行号**上移 12 行**（`:88` / `:102`），取证坐标按本代重写。包集合 389 → 387（掉 8 进 6，18 个都不在插件面上）。四面重跑 **绿 16 / 红 0 / 未判定 0**，两代 UI 面 `gui-round` 均 **verdict PASS**（rc.5 与 0.4.0-alpha.1 各 13 字符，截图见 `docs/cross-kernel-shots/`）。形状闸 4 探针 × 16 代 = **64 格**逐格对齐。前十四代六项读数与 2026-12-22 的全量产物**逐项相同**。
-
-### 修复
-
-- **幽灵在画时 Tab 被焦点导航抢走**：焦点闸原先只认输入框本体，焦点一旦落在工具条控件
-  （如 + 按钮）上，按 Tab 就只把焦点带去下一个控件，屏幕上挂着的幽灵补不进去。现在只要
-  幽灵在画，Tab 归采纳：焦点在同一张 composer 卡片内的控件上、或根本没有焦点，都照采纳；
-  帧闸 / 同源闸判否时吞键不写字，焦点不再跳走。判据见 `isWithinComposerCard` 与
-  `onKeyDown` 内两处闸。
-
-### 变更
-
-- **本地工具链的基线代次从 `0.2.0-rc.2` 抬到 `0.4.0-alpha.1`**（devDependencies 的 9 枚内核包，
-  另加 `dsh-session-store` / `dsh-session-data` 两枚台架依赖）。跨内核技能 §4 说过「声明支持到的
-  末代」与「本地单测跑的那一代」是两件事、两边都得跟上；此前一直停在 0.2.0-rc.2。
-  **产物逐字不变**（`lib/` 的 git diff 为空）——`build.ts` 用 `packages: 'external'`，
-  node_modules 里的东西一律不进包，所以这条只影响本地类型面与冒烟台架，不影响用户。
-  抬代次撞上一处真实的内核改动：`@deepseek-ai/dsh-session` 从 **0.3.0** 起不再导出
-  `Session` / `SessionStore`，实现搬去 `dsh-session-store`，创建会话也从同步的
-  `create(id, options)` 拆成 `prepare(data)` → `enter` → `announce`。20 处冒烟调用点因此需要台架，
-  新增 `scripts/lib/session-harness.ts` 把旧形状补回去（`src/` 一处都不引它）。
-  ⚠️ 台架第一版**漏传 `meta.origin`**，`audience-scope-e2e` 的 C / C2 两格当场判红——
-  子代理与侧边会话都退化成普通会话。这条是台架自己的 bug，被那两格抓住。
-  附带收益：C2（`origin: 'side'`）在 0.2.0-rc.2 上因会话头校验只认 `'subagent'` 而**判不了**
-  （记 NOT-COVERED），抬代次后它成为真判据，8 格全过。
+- **Declaration face derived from the ledger** ([e2d2b39](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/e2d2b39), Gitea #254): the hand-written `engines.dsh` and six peers had drifted — `<0.4.0-0` shut out the 0.4 line, the caret union admitted never-run generations. Both now come from one derivation.
+- **`0.3.0-rc.5` and `0.4.0-alpha.1` registered**: rc.5 is cell-for-cell identical to rc.4; 0.4 is a line change whose probe shapes hold but whose evidence line numbers move. Four faces rerun green 16 / red 0 / undetermined 0, and the GUI face passes on both.
+- **fix** **Tab was stolen by focus navigation while a ghost was on screen** ([f20b361](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/f20b361), Gitea #255). The gate only accepted the input itself; focus inside the same composer card now counts, and a failed gate swallows the key.
+- **chore** **The local toolchain baseline moves to `0.4.0-alpha.1`** ([58d4521](https://github.com/dsh-plugin-collection/dsh-suggest-ghost/commit/58d4521)). **The artifact is byte-identical** — `build.ts` uses `packages: 'external'`, so this only moves the local type surface and the smoke harness.
 
 ## [0.16.0] - 2026-12-23
 

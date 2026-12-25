@@ -22,6 +22,14 @@ A pure plugin mount - no changes to any DSH core code. Three modes switch on the
 
 Ghost text is a DOM overlay that follows the input's font and scroll, with no dependency on the host's `setGhost` capability, so the experience is the same down to the oldest supported generation. Keystrokes are not intercepted during IME composition.
 
+## Feature digest
+
+- Predicts your next prompt after a turn and shows it as ghost text while the draft is empty
+- Prefix-completes from session history while you type: zsh-autosuggestions style scoring, instant and offline
+- Continues your sentence after a pause; `Tab` accepts the whole line, `→` accepts one word
+- The ghost is a DOM overlay that follows the input's font and scrolling, with no dependency on the host's `setGhost`; IME composition is never intercepted
+- All six key bindings are rebindable; suggestion language, streaming delivery, failure notes and hotness management live in the settings card
+
 ## Preview
 
 ![Live demo: type character by character, ghost appears, Tab to accept](docs/demo.gif)
