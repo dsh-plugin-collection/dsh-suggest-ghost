@@ -198,7 +198,10 @@ org `dsh-plugins` 内：dsh-later 的顶段曾是 `<0.3.1-0`
 6. 自证：上一代起的所有代次，六项读数（`found` / `shapes` / `applyRan` / `loaderMounted` /
    `registrationCount` / `verdict`）逐项未变；
 7. `CHANGELOG` + README ×2 + `docs/verification.md` 的表加一行；
-8. 发版决策照 `RELEASE-OPS.md` §3.1 的阈值。
+8. 发版决策照 **工作区根**的 `RELEASE-OPS.md` §3.1 的阈值 —— 那份文件在 `dsh-plugins/`
+   下、**不在本仓里**（本仓 `docs/` 下没有它，别照着相对路径找）。
+   该节的判据原文：「跨越内核世代、或改动涉及 `engines.dsh`/peer 声明、或单个版本里
+   `fix` ≥ 5 条时，先发 beta。其余照旧直接发 `latest`。」
 
 ### 已知取舍：caret 漏放已收（Gitea #254，2026-12-25）
 

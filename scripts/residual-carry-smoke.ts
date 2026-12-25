@@ -30,7 +30,7 @@
  */
 import assert from 'node:assert/strict';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 import { apply as applyHost } from '../lib/index.js';
 import { decidePersistedPush } from '../lib/coldstart.js';
 
@@ -111,7 +111,7 @@ const residualPush = (sessionId) => JSON.stringify({
 async function boot(medium, { createA, createB, refuseFirstWrites = 0 }) {
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   const settings = installSettingsService(root, medium, { refuseFirstWrites });
   installFakeLlm(root, ' node build.ts');
   if (createA) makeSession(root, SESSION_A);

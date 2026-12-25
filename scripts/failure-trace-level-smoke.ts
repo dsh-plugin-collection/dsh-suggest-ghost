@@ -49,7 +49,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 
 // 本闸判的就是**默认门槛** ⇒ 显式清掉外部注入的档位（从设过 debug 的 shell 里跑会假绿：
 // 那时 ② 的「没出现」全部失效）。
@@ -187,7 +187,7 @@ async function boot(opts = {}) {
   const { apply: applyHost } = await import(mod);
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   const settings = new MemorySettings(root);
   const llm = new FakeLlm(root);
   applyHost(root, { ...CONFIG });
