@@ -98,6 +98,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { KERNEL_GENERATIONS, GENERATION_IDS } from './cross-kernel/generations.ts';
+import { coveringClause } from './cross-kernel/declaration.ts';
 // 留痕自 2026-10-26 起分级：默认只有 warn/error 到达用户侧（心跳类走 console.debug 静默）。
 // 本脚本靠抓 `[ops-trace]` 文本断言行为，故在加载插件前把门槛放到 debug。
 // 这是**测试自己开档**，不改生产默认。
@@ -592,18 +593,21 @@ async function runOne(version) {
     record.semanticsContract = engineGateSemantics(root);
     if (record.semanticsContract.judgedBy === 'unknown') record.notes.push(record.semanticsContract.scope);
 
-    // 「peer 枚举里没有这一代」**不等于**「声明不支持这一代」，别把它写成缺陷。
-    // 本仓 peer 写的是 `^0.1.1-rc.2 || ^0.1.2-rc.1 || ^0.1.5-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.2`；
-    // 用内核自己的 semver 按内核的匹配模式（includePrerelease）实测：
-    //   ^0.1.1-rc.2 -> 0.1.7-rc.1 = true     ← **同一个范围就覆盖了**，只是没逐字写出来
-    //   ^0.1.2-rc.1 -> 0.1.7-rc.1 = true
-    //   ^0.1.5-rc.1 -> 0.1.7-rc.1 = true
-    //   ^0.1.7-rc.2 -> 0.1.7-rc.1 = false
-    //   ^0.2.0-rc.2 -> 0.2.1-rc.2 = true
-    // 即 0.1.7-rc.1 与 0.2.1-rc.2 都被 `^0.1.1-rc.2` / `^0.2.0-rc.2` 的范围**匹配**，
-    // 只是没逐字枚举。所以两份声明**一致**，此前那条"声明缺口"是假缺陷，已撤回。
-    if (meta?.peerRange && !(PKG.peerDependencies?.['@deepseek-ai/dsh-session'] ?? '').includes(meta.peerRange.replace(/^\^/, ''))) {
-      record.notes.push(`${version}：peer 未**逐字**枚举，但由 ^0.1.1-rc.2 / ^0.2.0-rc.2 的范围在 includePrerelease 下匹配（两份声明一致，非缺口）`);
+    // 这一代在**声明面**上被哪条条款覆盖（Gitea #254 之后 peer 与 engines 同源，
+    // 都从 `generations.ts` 推导 ⇒ 「有没有覆盖」不再靠 caret 范围顺带匹配）。
+    //
+    // 历史注脚（留着，因为它曾是一条假缺陷）：#254 之前 peer 写的是 caret 并集，
+    // `0.1.7-rc.1` 与 `0.2.1-rc.2` 都**没有逐字出现**在枚举里，却由 `^0.1.1-rc.2` /
+    // `^0.2.0-rc.2` 的范围在 `includePrerelease` 下匹配到，当时据此撤回过一条
+    // 「声明缺口」。现在每一代都有自己那条 `>=id <上界`，逐字覆盖，注脚只剩史料价值。
+    const covering = coveringClause(version);
+    const written = PKG.peerDependencies?.['@deepseek-ai/dsh-session'] ?? '';
+    const clause = covering === undefined ? null : `>=${covering.floor} <${covering.ceiling}`;
+    if (clause === null || !written.includes(clause)) {
+      record.notes.push(
+        `${version}：声明面没逐字覆盖它（covering=${clause ?? 'none'}）—— 代次表加了人而`
+        + ' package.json 没同步，跑 `node --experimental-strip-types scripts/sync-declaration.ts`',
+      );
     }
 
     try { await ctx.fiber?.dispose?.(); } catch { /* 释放失败不改写结论 */ }

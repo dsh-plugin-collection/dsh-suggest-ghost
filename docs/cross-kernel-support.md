@@ -3,51 +3,78 @@
 「支持哪几代、每一代哪一面是什么读数」那张表在 [README 的兼容性一节](../README.md#兼容性)。
 本篇只回答**那张表为什么长这样**：安装面与准入面是两套口径、0.1.7 把 settings 体系整个换掉了、
 以及怎么自己复现一次跨代验证。逐代明细证据在 `scripts/cross-kernel/FINDINGS.md`。
-## peer 枚举，以及 0.2.0 才开始有的硬门禁
+## 声明面：由代次表推导，不再手写（Gitea #254）
 
-peer 依赖写成 `^0.1.2-rc.1 || ^0.1.5-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.2 || ^0.2.2-alpha.2 || ^0.2.3-alpha.4 || ^0.3.0-rc.1` 这种**逐代枚举**
-（今天 `package.json` 里那 6 个 `@deepseek-ai/dsh-*` peer，每一条都是这一串），而不是 `>=0.1.2-rc.1`。
-原因分两套口径，**别把它们当同一套**：
+`package.json` 里与内核代次有关的两处声明 —— `engines.dsh` 与 6 枚 kernel-scoped
+`@deepseek-ai/dsh-*` peer —— **都从 `scripts/cross-kernel/generations.ts` 推导**
+（`scripts/cross-kernel/declaration.ts`）。加一代内核 = 往代次表加一行 + 跑
+`node --experimental-strip-types scripts/sync-declaration.ts`；两侧不可能再各说各话。
 
-- **安装面**（npm/pnpm 解 peer，不带 `includePrerelease`）：node-semver 默认不把预发布版算进任何范围，
-  只有比较符带同一 `[major.minor.patch]` 元组时才放行 ⇒ `^0.1.2-rc.1` 对 `0.1.5-rc.1` 为假、`*` 同样为假，
-  **跨代没有区间写法**，每发布一根新 rc 就得补一个枚举项。
-  ✅ 2026-11-09 修复（issue #149）：peerDependencies 已补 `^0.2.2-alpha.2`，安装面现在匹配 0.2.2 预发布。
+推导规则：
+
+- **每一代一条 peer 条款** `>=<id> <该段上界>`，上界默认是「下一 patch 的 `-0`」，
+  台账带 `ceiling` 声明的 tuple 用声明值（现状：`0.3.0` 段与 `0.4.0` 段都是 `0.5.0-0`）；
+- **同段折叠**：同一 `major.minor.patch` 内的多条合成一条，取最低的下界。
+  折叠**要求同 tuple** —— 跨 tuple 时「数值上包含」会骗人：`>=0.3.0-rc.1 <0.5.0-0`
+  数值上含 `0.4.0-rc.1`，但 semver 默认语义**不放行**它（没有 tuple 为 `0.4.0` 的比较子）；
+- **engines 按 tuple 收口**：下界 = 该 tuple 里最早已验证的那一代，上界 = 该段上界。
+
+今天推出来的是 9 段（engines 与 peer 同形）：
+
+```
+>=0.1.2-rc.1 <0.1.3-0 || >=0.1.5-rc.3 <0.1.6-0 || >=0.1.7-rc.1 <0.1.8-0
+|| >=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0
+|| >=0.2.3-alpha.4 <0.2.4-0 || >=0.3.0-rc.1 <0.5.0-0 || >=0.4.0-alpha.1 <0.5.0-0
+```
+
+### 它替代掉的那份手写声明，错在哪
+
+#254 之前 peer 写的是 caret 并集
+`^0.1.2-rc.1 || ^0.1.5-rc.1 || ^0.1.7-rc.2 || ^0.2.0-rc.2 || ^0.2.2-alpha.2 || ^0.2.3-alpha.4 || ^0.3.0-rc.1`，
+`engines.dsh` 另写一份 5 段区间。三条实测出来的病：
+
+1. **上界卡死**：`<0.4.0-0` 把 `0.4.0-alpha.1` 关在门外 —— semver 里
+   `0.4.0-alpha.1 > 0.4.0-0`（`-0` 低于同 tuple 的任何预发布）。实测对 engines 与 peer
+   **双双判假**。dsh-later 的 [#17](https://github.com/dsh-plugin-collection/dsh-later/issues/17)
+   是同一堵墙。
+2. **caret 漏放整条 minor**：`^0.1.2-rc.1` 展开是 `>=0.1.2-rc.1 <0.2.0-0`，于是 `0.1.3` /
+   `0.1.6` 这些**从没跑过**的代次一并放行。而 ≤0.2.0 的内核**不读 engines、只读 peer**
+   ⇒ 收紧 engines 对它们毫无作用，**peer 是那一侧唯一的门**。只修 engines 等于把门修在
+   没人走的那一侧（dsh-later 的 issue #118 同一条结论）。
+3. **两侧不同源**：engines 写着 `>=0.3.0-rc.1 <0.4.0-0`，peer 链只到 `^0.3.0-rc.1`；
+   rc.2–rc.5 是靠区间语义**顺带**放行的，不是登记过的。
+
+⇒ 现在 `0.1.3` / `0.1.6` / `0.2.2-alpha.1` / `0.3.0-alpha.1` **判假**（它们确实没跑过），
+`0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0` **判真**，`0.5.0*` 接棒成为新的拦截线。
+这组方向判据被钉在 `scripts/declaration-ceiling-smoke.ts` 里（含 5 条注入自证）。
+
+### 两套口径仍然成立，只是不再由 caret 承担
+
+- **安装面**（npm/pnpm 解 peer，不带 `includePrerelease`）：node-semver 默认不把预发布版
+  算进任何范围，只有比较符带同一 `[major.minor.patch]` 元组时才放行。
+  ⇒ `>=0.2.2-alpha.2 <0.2.3-0` 对 `0.2.2-rc.1` 判真（比较子 `>=0.2.2-alpha.2` 的 tuple
+  与它相同），而 `*` 同样为假。**跨 tuple 没有区间写法**，这一点没变。
 - **准入口径**（内核自己判，`semver.satisfies(v, range, { includePrerelease: true })`）：
-  实测 `^0.1.2-rc.1` **覆盖 0.1.x 全部**（含 `0.1.7-rc.1`），`^0.2.0-rc.2` 覆盖
-  `>=0.2.0-rc.2 <0.2.2-0` 的**全部**（含 `0.2.1-rc.5`）；`^0.2.2-alpha.2` 覆盖
-  `>=0.2.2-alpha.2 <0.2.3-0` 的**全部**（含 `0.2.2-rc.1`）；上面那些在 npm 口径下**全是 false**。
-  `^0.3.0-rc.1` 展开是 `>=0.3.0-rc.1 <0.4.0-0`，在两种口径下都只覆盖 `0.3.0-rc.1` 及以后、
-  `0.4.0` 以前 ⇒ **`0.3.0-alpha.1` 两种口径都判假**（它是被 `rc.1` 取代的那一根，见 README 的边界一节）。
-
-⇒ **"补枚举项"是安装面的事，不是准入要求**。本仓因此没有为一根 alpha 放宽 peer
-（那等于把未验证的代次写进支持声明）。这条推论已经在同一 `[major.minor.patch]` 元组的两根 rc 上证过：
-`0.2.2-rc.1` 与 `0.2.2-rc.5` 都**没有**新增 peer 枚举项（两代的 `peerRange` 仍是 `^0.2.2-alpha.2`，
-见 `scripts/cross-kernel/generations.ts`），只做「登记代次 + 重跑」，九代全绿
-（2026-11-20 / 2026-11-26，FINDINGS §22 / §23）。`0.2.2` 正式版出来时同理。
-
-**跨 minor 的代次是例外，`0.2.3-alpha.4` 与 `0.3.0-rc.1` 都是**：安装面对上一根的 `^` 判假
-（`^0.2.2-alpha.2` 对 `0.2.3-alpha.4` 为假，`^0.2.3-alpha.4` 对 `0.3.0-rc.1` 也为假），
-所以这两代**必须**各补一个枚举项 + 各补一条 `engines.dsh` 的 tuple 条款
-（FINDINGS §24 / §25）。⚠️ 补条款时**追加**，不要把上一根的上界改大：
-`>=0.2.3-alpha.4 <0.4.0-0` 会把 `0.2.4` ~ `0.2.99` 这些从未发布也从未验过的版本一起放行。
+  上面每一代都被自己那条条款覆盖，不再依赖 caret 的顺带匹配。
 
 **`0.2.0` 起这条从「安装期提示」升级为「加载期硬拒绝」**：内核在组装 profile 时逐条用
-`semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 校验 peer
-（`dsh-app-boot` 的插件兼容性检查），不满足就整个 bundle 跳过：
+`semver.satisfies(runtimeVersion, range, { includePrerelease: true })` 校验
+（`dsh-app-boot` 的 `unmetRequirements`），不满足就整个 bundle 跳过：
 
 ```
 dsh: skipping profile bundle "dsh-suggest-ghost": Error: Plugin … is incompatible
 with dsh 0.2.0-rc.2: peerDependencies {…}
 ```
 
-两点值得记住：
+三点值得记住：
 
-- 门禁带 **`includePrerelease: true`**，但它**不是万能放行**：`^0.2.0`（不带 rc）对 `0.2.0-rc.2` 仍然判假
-  （实测两种口径都是 false），要放行这一代就得把下界写成带 rc 的 `^0.2.0-rc.2`；
+- **`engines.dsh` 在场时它单独决定**：`unmetRequirements` 里 `if (Object.hasOwn(engines, "dsh"))`
+  先于 peer 分支 ⇒ 0.2.1 起 peer 怎么写都不影响准入。0.1.7-rc.1 ~ 0.2.0-rc.2 只看 peer、
+  **不读 engines**；0.1.2-rc.1 与 0.1.5-rc.3 两代根本没有闸（矩阵里显式 UNDETERMINED）。
+- 门禁带 **`includePrerelease: true`**，但它**不是万能放行**：`^0.2.0`（不带 rc）对
+  `0.2.0-rc.2` 仍然判假（实测两种口径都是 false）。
 - 需要临时放行时可以用 `dsh plugin allow-version` 给**精确版本**豁免，但那是绕过检查，不是修复 ——
-  准入面的正解是**代次表登记 + 重跑**（`scripts/cross-kernel/generations.ts`），
-  安装面的正解才是**补枚举项**。两者别混，见上面那两套口径。
+  准入面的正解是**代次表登记 + 重跑**，安装面的正解才是**补声明**（今天两者是同一条命令）。
 
 ## 0.1.7 的 settings 体系变更（源码里唯一的大改）
 
@@ -150,17 +177,22 @@ org `dsh-plugins` 内：dsh-later 的顶段曾是 `<0.3.1-0`
 
 ⇒ **结论：无需改范围。** 本条只做登记备查 + 挂下面这份换线动作清单。
 
-### 换线动作清单（0.4.0 来临时）
+### 换线动作清单（0.4.0 来临时）—— 2026-12-25 走完一遍，见下
 
-顶段一旦换成 `<0.5.0-0`，`scripts/declaration-ceiling-smoke.ts` 会**先红**（它把当前顶段钉住了），
-红就是提醒走这份清单：
+> **第 3 步已被 #254 改写。** 原文是「`engines.dsh` 追加一段 tuple 条款、6 枚 dsh peer 各追加
+> 一段 caret——追加，不改上一段的上界」，理由是 #241 的判据：改上界会把从未发布也从未验过的
+> 版本一起放行。#254 实测发现这条判据**保住了错的一侧**：caret 追加同样在放行未验证的代次
+> （`^0.1.2-rc.1` 把 `0.1.3` / `0.1.6` 都放行了），而「改上界」真正的代价只有一个——
+> `<0.4.0-0` 连 `0.4.0-alpha.1` 都挡住。于是改成**逐代条款 + 显式 `ceiling`**：
+> 未验证的 tuple 照样拦得住，0.4 线也进得来。原文留在此处，别照着它再做一遍。
 
 1. 装新代次的版本树到 `~/dsh-versions/<id>`（11 包逐个钉版，照上一代那棵的依赖清单）；
-2. `scripts/cross-kernel/generations.ts` 追加条目 + `src/kernel-compat.ts` **四**探针各补一格；
-3. `engines.dsh` **追加**一段 tuple 条款、6 枚 dsh peer 各**追加**一段 caret——
-   追加，不改上一段的上界（#241 的判据：改上界会把从未发布也从未验过的版本一起放行）；
+2. `scripts/cross-kernel/generations.ts` 追加条目（含 `ceiling`）+ `src/kernel-compat.ts`
+   **四**探针各补一格；
+3. ~~追加条款~~ → `node --experimental-strip-types scripts/sync-declaration.ts`
+   （由代次表推导 `engines.dsh` 与 6 枚 peer，别手抄）；
 4. 跑四面：`npm run verify:kernels` 全量、`gate-matrix`、`type-surface`、`verify:overlay-slot`，
-   加 `kernel-compat-shape-smoke`（含 `--self-test`）；
+   加 `kernel-compat-shape-smoke`（含 `--self-test`）与 `declaration-ceiling-smoke`（含 `--self-test`）；
 5. UI 面 `gui-round --gen <新代>`——**第一次 FAIL 先问"是插件没出，还是驱动器没走到 composer"**
    （FINDINGS §26.6 / §27.2 连续两次同形）；
 6. 自证：上一代起的所有代次，六项读数（`found` / `shapes` / `applyRan` / `loaderMounted` /
@@ -168,11 +200,18 @@ org `dsh-plugins` 内：dsh-later 的顶段曾是 `<0.3.1-0`
 7. `CHANGELOG` + README ×2 + `docs/verification.md` 的表加一行；
 8. 发版决策照 `RELEASE-OPS.md` §3.1 的阈值。
 
-### 已知取舍（本次不动）
+### 已知取舍：caret 漏放已收（Gitea #254，2026-12-25）
 
-caret 并集在**同 minor 内会放行未验证的 rc**：`^0.3.0-rc.1` 对 `0.3.0-rc.9` 判真（实测），
-而 peer 是 ≤0.2.0 内核唯一的门（见上面"两套口径"那节）。此松是既定风格；
-换线时若决定收紧，**另开 issue**，不在本条里顺手改。
+原文写的是「caret 并集在**同 minor 内会放行未验证的 rc**：`^0.3.0-rc.1` 对 `0.3.0-rc.9`
+判真（实测），而 peer 是 ≤0.2.0 内核唯一的门。此松是既定风格；换线时若决定收紧，**另开 issue**」。
+
+**那张 issue 就是 #254，它已经做了。** 现在 peer 是逐代条款，`0.3.0-rc.9` 仍会被
+`>=0.3.0-rc.1 <0.5.0-0` 放行（同 tuple 向后放行，这是 engines 的既定语义，收不掉），
+但**跨 tuple 的漏放没了**：`0.1.3` / `0.1.6` / `0.2.2-alpha.1` / `0.3.0-alpha.1` 全部判假。
+方向判据钉在 `scripts/declaration-ceiling-smoke.ts`。
+
+剩下这条「同 tuple 向后放行」是**有意保留**的：range 语法表达不出「只认这几个已验证版本」，
+要精确只能逐版本 `||` 列表，代价是每根新 rc 都要重发一次插件。
 
 ## 复现方式
 

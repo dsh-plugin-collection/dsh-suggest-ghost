@@ -2895,3 +2895,99 @@ qoder-route），而沙箱的 patch 是从活宿主裁出来的 ⇒ 继承的是
 - **设置写面**在 rc.4 上仍未判定（§26.7 同口径）。
 - **`0.3.0` 正式版**发布后仍要另登一条重跑：本代是 `latest` 与 `next`，
   登记 rc **不构成**对正式版的承诺。
+
+---
+
+## 31. 声明面收口 + 登记 `0.3.0-rc.5` 与 `0.4.0-alpha.1`（2026-12-25，Gitea #254）
+
+### 31.1 这一轮与前面几轮的不同：它改的是**声明面**，不是代次表
+
+§25–§30 那六轮都是「代次表加一行、声明面一字不动」。#254 反过来：
+**代次表加两行，声明面整个重做**。三条实测出来的病（都用内核自己那份 semver 复核过）：
+
+| 病 | 实测 |
+|---|---|
+| 上界卡死 | `satisfies('0.4.0-alpha.1', '<0.4.0-0')` = **false**；semver 里 `0.4.0-alpha.1 > 0.4.0-0`（`-0` 低于同 tuple 的任何预发布）⇒ 整条 0.4 线被关在门外。dsh-later 的 [#17](https://github.com/dsh-plugin-collection/dsh-later/issues/17) 是同一堵墙 |
+| caret 漏放整条 minor | `^0.1.2-rc.1` 展开 `>=0.1.2-rc.1 <0.2.0-0` ⇒ `0.1.3` / `0.1.6` 判**真**，而这两代从没跑过。≤0.2.0 的内核**不读 engines、只读 peer** ⇒ 收紧 engines 对它们毫无作用 |
+| 两侧不同源 | engines 写 `>=0.3.0-rc.1 <0.4.0-0`，peer 链只到 `^0.3.0-rc.1`；rc.2–rc.5 是靠区间语义**顺带**放行的，不是登记过的 |
+
+处置：`engines.dsh` 与 6 枚 kernel-scoped peer **都改由 `generations.ts` 推导**
+（`scripts/cross-kernel/declaration.ts` + `scripts/sync-declaration.ts`），
+末段上界抬到 `<0.5.0-0`，`0.3.0` 段与 `0.4.0` 段在台账里写 `ceiling: '0.5.0-0'`。
+推导结果（两侧同形，9 段）：
+
+```
+>=0.1.2-rc.1 <0.1.3-0 || >=0.1.5-rc.3 <0.1.6-0 || >=0.1.7-rc.1 <0.1.8-0
+|| >=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0
+|| >=0.2.3-alpha.4 <0.2.4-0 || >=0.3.0-rc.1 <0.5.0-0 || >=0.4.0-alpha.1 <0.5.0-0
+```
+
+⇒ **收紧掉**的：`0.1.3` / `0.1.6` / `0.2.2-alpha.1` / `0.3.0-alpha.1`（判假）。
+⇒ **新放行**的：`0.4.0-alpha.1` / `0.4.0-rc.1` / `0.4.0`（判真）；`0.5.0*` 接棒成新的拦截线。
+方向判据钉在 `scripts/declaration-ceiling-smoke.ts`（5 条注入自证全部变红）。
+
+⚠️ **一条要记下来的判据反转**：#246 那份换线清单第 3 步写的是「**追加**条款、不改上一段的上界」，
+理由是「改上界会把从未发布也从未验过的版本一起放行」。#254 实测发现**这条判据保住了错的一侧**——
+caret 追加同样在放行未验证的代次，而「改上界」真正的代价只有一个：挡住 `0.4.0-alpha.1`。
+清单已在 `docs/cross-kernel-support.md` 里就地改写并留下原文。
+
+### 31.2 两代次的四面与 UI 面
+
+树都是 2026-12-25 现场 `npm install` 出来的（11 包逐个钉版，树根留 `.xk-pinned`）。
+
+| 面 | `0.3.0-rc.5` | `0.4.0-alpha.1` |
+|---|---|---|
+| 树 | `@deepseek-ai` 389 项，**378 个 `dsh*` 全包同版、混版 0** | 387 项，**376 个 `dsh*` 全包同版、混版 0**；⚠️ 另 11 项里 cordis **4.2.2-alpha.3** / cosmokit 1.10.2-alpha.3 / schemastery **3.20.2-alpha.3** 也走了 alpha 线 |
+| 准入（gate-matrix） | **GREEN**（该代自己的 evaluator） | **GREEN** |
+| 装配 + 投影（verify:kernels） | **GREEN**，`found=true` / `registrationCount=29` | **GREEN**，`found=true` / `registrationCount=**30**` |
+| 类型（type-surface） | host `+new=0`、client `+new=0`（FACE B 未判定，既有形态） | 同左 |
+| 槽位（overlay-slot） | ✅ 提供 `conversation.input.overlay`，命中 **7** 个文件（与 rc.1~rc.4 同） | ✅ 同左，命中 7 个 |
+| UI（gui-round） | 见下 | **verdict PASS**：`shown=true` / 13 字符；截图 `docs/cross-kernel-shots/0.4.0-alpha.1-ui-ghost.png`（822×232 / 14927 B） |
+| 形状闸 | 4 探针 × 16 代 = **64 格**逐格对齐；`--self-test` 8 条注入全部变红 | 同左 |
+| 顶段闸 | `declaration-ceiling-smoke` 全绿 + 5 条注入全部变红 | 同左 |
+
+**四个探针在两代上的形状**（2026-12-25 逐树实读）：
+
+- `0.3.0-rc.5`：与 rc.4 **逐格同形**。`dsh-settings/lib/types/index.d.ts` 与 rc.4 的那份
+  **diff 为空**；`dsh-session-projection` 的 `register:100` / `Object.assign(dispose,…):114`；
+  `SessionOrigin` 三值（`types.d.ts:116`）；`models/catalog` 计数 1、旧名 0。
+- `0.4.0-alpha.1`：前三项**同形但坐标位移**——`dsh-session-projection` 的 `register` 在 **`:88`**、
+  `Object.assign` 在 **`:102`**（rc.4 是 `:100` / `:114`，**上移 12 行**），三件套
+  `{then,catch,finally}` 逐字相同。`dsh-settings` 那份 diff 仍为空、`SessionOrigin` 在
+  `:117`、`models/catalog` 仍计数 1。⇒ **形状没变，取证坐标必须按本代重写**，照抄会指错行。
+
+包集合（rc.5 → 0.4.0-alpha.1）：掉 8 个（`dsh-tool-ralph` / `dsh-workflow` /
+`dsh-tool-workflow` / `dsh-tool-exec-host` / `dsh-agent-tool-presentation` /
+`dsh-client-ui-workflow-run` / `dsh-experimental-ralph-bundle` / `dsh-workflow-ptc`），
+进 6 个（`dsh-auxiliary-model` / `dsh-client-ui-code-viewer` / `dsh-client-ui-worktree` /
+`dsh-exec-host-policy` / `dsh-progress-updates` / `dsh-session-environment`）。
+18 个都**不在**本仓的 peer / 依赖面上；与 dsh-later 同一轮取证的结论一致（互为对照）。
+
+### 31.3 前十四代逐项未变（自证）
+
+与 2026-12-22 的全量产物（`across-kernels-2026-12-22T02-25-02-305Z.json`）逐代比六项
+（`found` / `shapes` / `applyRan` / `loaderMounted` / `registrationCount` / `verdict`）：
+**14 代全部相同**，本轮新增 2 代。⇒ 声明面重做没有波及任何一代的实测读数。
+
+### 31.4 三条要留痕的观察
+
+1. **`registrationCount` 在 0.4.0-alpha.1 上是 30，前十五代都是 29 或更少。**
+   这一列数的是**内核会话里的投影注册总数**（`registryField` 从 `registrations` 换成
+   `viewCells` 发生在 0.3.0-rc.1），不是本插件的注册数 ⇒ +1 是**内核自己多注册了一个**，
+   与本仓无关。别把它读成「插件多注册了一次」。
+2. **0.4.0-alpha.1 的安装面会告警，准入门不会。** 该树里 cordis 是 `4.2.2-alpha.3`、
+   schemastery 是 `3.20.2-alpha.3`，而本仓 peer 写 `^4.0.1` / `^3.18.3`——npm 解 peer
+   **不带** `includePrerelease` ⇒ 判假。但门禁走 `includePrerelease: true`，且
+   `engines.dsh` 在场时**单独决定**（`unmetRequirements` 的 engines-first 分支）⇒ 准入照过。
+   这与 §26.5 那两条「声明面落后」的插件是同一族现象，**不是本插件的缺陷**。
+3. **沙箱里 `dsh-webhook` / `dsh-webhook-github` 被禁**（它们逐字钉 `0.3.0-rc.4`）。
+   与插件无关，但会让 `gitea-dispatch` 报「未拿到 webhookRuntime」——
+   读日志时别把它当成本插件的故障。
+
+### 31.5 仍未判定
+
+- **设置写面**在两代上仍未判定（§26.7 同口径：合成启动里没有该命名空间的可配置条目）。
+- **`devDependencies` 仍钉 `0.2.0-rc.2`**，落后于代次表末代 `0.4.0-alpha.1`。
+  跨内核技能 §4 点过这一条：「声明支持到的末代」与「本地单测跑的那一代」是两件事。
+  本轮**没有**顺手升它（会把整条冒烟链压在未验过的类型面上），记为遗留。
+- **`0.4.0` 正式版**发布后要另登一条重跑：本代是 `alpha`，登记它**不构成**对正式版的承诺。
