@@ -71,15 +71,48 @@ jobs:
           git remote set-url origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
           echo "✓ 检出 ${REF} @ $(git rev-parse --short HEAD)"
 
-      - name: 2. 依赖（npm 全量装）
-        # ⚠️ 待核②（装法）：runner 镜像里有没有 pnpm **未验证**（dsh-gitea-dispatch 同款结论），
-        # 所以用 npm。代价：pnpm-lock.yaml 在 CI 里不被消费，依赖按 package.json 的范围现解析；
-        # 若要 lockfile 冻结语义，得先在 runner 上立住 pnpm（corepack 亦未验证），再换这步。
-        # --legacy-peer-deps：首跑（run 17705）实测 ERESOLVE——root 的 dev cordis ^4.2.1 与
-        # dsh-client-ui-primitives@0.2.0-rc.2 的 peer cordis ~4.0.4 相撞；本仓实际就跑在
-        # cordis 4.2.x 上（0.16.0 的「Cordis 4.2 取不到应用根上下文」修复即证），pnpm 本地
-        # 也是宽松 peer 解析——此旗标只是让 npm 对齐同一语义，不改变装出来的树。
-        run: npm install --no-save --no-audit --no-fund --legacy-peer-deps
+      - name: 2. 依赖（pnpm 优先；corepack/pnpm 不可用时 npm＋8G 堆兜底）
+        # run 17947 的红：npm 安装树下 tsc 载入 492 文件 / 32.6M 实例 / 7.68GB / 110s，
+        # runner 默认堆 ~4GB ⇒ OOM（exit 134）。两个成因：① npm 比 pnpm 多解出 7 个包
+        # （dsh-typert-protocol 拖进 103 个 .d.ts）；② 更要命的是 npm 不读 pnpm-workspace
+        # 的 overrides——root 的 zod ^4.0.0 解到 4.6.7，与内核钉死的 4.6.6 成两份实例，
+        # hotness-store.ts 的 TS2589 类型爆炸是大头（zod 钉死后同一条 npm 路 tsc 只要
+        # 3s / 峰值 363MB）。装法因此改两段：
+        #   ① corepack 在 ⇒ pnpm install --frozen-lockfile——消费仓里的 pnpm-lock.yaml，
+        #      树小一个量级（199MB / 1.3s），tsc 直接过；
+        #   ② corepack/pnpm 不可用 ⇒ npm install --legacy-peer-deps（zod 已在
+        #      devDependencies 钉死 4.6.6，npm 认 package.json），并把
+        #      NODE_OPTIONS=--max-old-space-size=8192 写进 GITHUB_ENV——OOM 发生在步骤 3
+        #      的 tsc，而步骤间 env 不互通，不在这里接力、兜底就白兜；8G 堆是保险
+        #      （实测峰值 363MB，远用不满）。GITHUB_ENV 写法沿用 dsh-gitea-dispatch
+        #      已跑绿的形态。
+        # 两路各打一行「走了哪条」并追加进 GITHUB_STEP_SUMMARY，run 日志/summary 可见。
+        # --legacy-peer-deps 的来历（沿用 99820c0）：首跑 run 17705 ERESOLVE——root 的 dev
+        # cordis ^4.2.1 撞 dsh-client-ui-primitives 的 peer cordis ~4.0.4；本仓实际跑在
+        # cordis 4.2.x 上，pnpm 本地同为宽松 peer 解析——旗标只是让 npm 对齐同一语义，
+        # 不改变装出来的树。
+        # ⚠️ 尾巴（2026-12-28 在 127.0.0.1:5000/apbot:act-runner-custom 镜像内实测）：镜像里
+        # 只有 node 24.18.1 + npm 11.11.0，**无 corepack、无 pnpm** ⇒ 当前 runner 实际走 ②；
+        # 镜像日后若带上 corepack，① 自动接管，本文件无需再改。
+        run: |
+          set -eu
+          note_path() {
+            echo "$1"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          if command -v corepack >/dev/null 2>&1 \
+             && corepack enable >/dev/null 2>&1 \
+             && command -v pnpm >/dev/null 2>&1 \
+             && pnpm --version >/dev/null 2>&1; then
+            note_path "安装路径：pnpm（corepack，pnpm $(pnpm --version)）→ pnpm install --frozen-lockfile"
+            pnpm install --frozen-lockfile
+          else
+            note_path "安装路径：npm 兜底（corepack/pnpm 不可用）→ npm install --legacy-peer-deps ＋ 8G 堆（--max-old-space-size=8192）"
+            echo "NODE_OPTIONS=--max-old-space-size=8192" >> "${GITHUB_ENV:?GITHUB_ENV 未设置，8G 堆传不到步骤 3 的 tsc}"
+            NODE_OPTIONS=--max-old-space-size=8192 npm install --no-save --no-audit --no-fund --legacy-peer-deps
+          fi
 
       - name: 3. npm test（build 先行 ⇒ 冒烟跑在刚产出的 lib/ 上，#233 在此闭合）
         run: npm test
