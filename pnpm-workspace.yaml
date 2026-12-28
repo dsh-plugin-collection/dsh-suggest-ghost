@@ -2,6 +2,12 @@ allowBuilds:
   esbuild: set this to true or false
 overrides:
   '@deepseek-ai/dsh-invariants': 0.1.1-rc.2
+  # 内核 0.4.0-alpha.1 的包把 zod **钉死**在 4.6.6（`dsh-llm` / `dsh-session-projection`
+  # 等的 dependencies 写的是 `"zod": "4.6.6"`，不是范围）。本仓自己的 `zod: ^4.0.0` 会解到
+  # 4.4.3，于是树里出现**两份 zod**：`src/hotness-store.ts` 的 `ZodObject` 与内核类型里的
+  # `ZodType` 来自不同实例，`tsc` 报 8 条 TS2345/TS18046（缺 validate/validateAsync）。
+  # 用 override 收成一份，而不是把本仓的 zod 范围一起抬 —— 后者会把 peer 面也收窄。
+  zod: 4.6.6
 minimumReleaseAgeExclude:
   - '@deepseek-ai/cordis@4.0.1'
   - '@deepseek-ai/cosmokit@1.8.2'

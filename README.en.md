@@ -22,6 +22,14 @@ A pure plugin mount - no changes to any DSH core code. Three modes switch on the
 
 Ghost text is a DOM overlay that follows the input's font and scroll, with no dependency on the host's `setGhost` capability, so the experience is the same down to the oldest supported generation. Keystrokes are not intercepted during IME composition.
 
+## Feature digest
+
+- Predicts your next prompt after a turn and shows it as ghost text while the draft is empty
+- Prefix-completes from session history while you type: zsh-autosuggestions style scoring, instant and offline
+- Continues your sentence after a pause; `Tab` accepts the whole line, `→` accepts one word
+- The ghost is a DOM overlay that follows the input's font and scrolling, with no dependency on the host's `setGhost`; IME composition is never intercepted
+- All six key bindings are rebindable; suggestion language, streaming delivery, failure notes and hotness management live in the settings card
+
 ## Preview
 
 ![Live demo: type character by character, ghost appears, Tab to accept](docs/demo.gif)
@@ -179,8 +187,19 @@ Both images are the real render of this card on a real host (DSH 0.2.2-rc.1); th
 | `0.3.0-rc.2` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
 | `0.3.0-rc.3` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
 | `0.3.0-rc.4` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
+| `0.3.0-rc.5` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
+| `0.4.0-alpha.1` | supported (**alpha**; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined). First 0.4 prerelease — **not a commitment to `0.4.0` final** |
 
-Declared in `package.json` as `engines.dsh`: `>=0.1.2-rc.1 <0.2.0-0 || >=0.2.0-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0 || >=0.2.3-alpha.4 <0.2.4-0 || >=0.3.0-rc.1 <0.4.0-0`; Node needs `^22.19 || >=24`.
+Declared in `package.json` as `engines.dsh` — **derived from the generation ledger** (`scripts/cross-kernel/generations.ts`), never hand-copied; see [docs/cross-kernel-support.md](docs/cross-kernel-support.md):
+
+```
+>=0.1.2-rc.1 <0.1.3-0 || >=0.1.5-rc.3 <0.1.6-0 || >=0.1.7-rc.1 <0.1.8-0
+|| >=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-alpha.2 <0.2.3-0
+|| >=0.2.3-alpha.4 <0.2.4-0 || >=0.3.0-rc.1 <0.5.0-0 || >=0.4.0-alpha.1 <0.5.0-0
+```
+
+Node needs `^22.19 || >=24`. The six kernel-scoped `@deepseek-ai/dsh-*` peers carry the same
+derived string.
 
 The host model catalog's **remote endpoint was renamed at `0.2.3-alpha.4`** (`remote.session.modelCatalog()` → `remote.models.catalog()`; the old name is fully removed on newer kernels). This plugin supports both and picks the endpoint by capability probe, never by version number. Per-generation evidence lives in `src/kernel-compat.ts`.
 
@@ -188,11 +207,16 @@ Three boundaries:
 
 - **`0.1.1-rc.2` is not supported.** Its front end does not provide the settings service this plugin depends on, so it would install and never activate.
 - **The `0.2.3` line is in scope from `alpha.4` only**: `0.2.3-alpha.1` to `alpha.3` sit below the
-  verified lower bound, and `0.2.4`+ is not declared. A `0.2.3` final release gets its own ledger
-  entry and re-run, as every rc did.
+  verified lower bound. A `0.2.3` final release gets its own ledger entry and re-run, as every rc did.
 - **`0.2.2` / `0.3.0` final** likewise need their own entries: the ledger records the rcs, and only
   a re-run on the final release counts. `0.3.0-alpha.1` is **also** out of scope (the lower bound
   is `rc.1`) — it is the revision `rc.1` superseded.
+- **`0.4.0-alpha.1` is an alpha**: the first 0.4 prerelease. Registering it only stops the
+  declaration face from shutting the whole 0.4 line out; it is **not a commitment to `0.4.0` final**,
+  which gets its own entry and re-run.
+- **Tuples that were never run are rejected**: `0.1.3` / `0.1.6` / `0.2.2-alpha.1` /
+  `0.3.0-alpha.1` all judge false. That is the direct result of Gitea #254 replacing the caret
+  union with per-generation clauses — the old form admitted them by accident.
 
 One visible difference:
 

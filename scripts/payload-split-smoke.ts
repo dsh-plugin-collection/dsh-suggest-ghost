@@ -40,7 +40,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = process.env.GHOST_PAYLOAD_REPO ?? join(HERE, '..');
@@ -199,7 +199,7 @@ const medium = makeMedium();
 async function bootProcess(turns = []) {
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   const settings = installSettingsService(root, medium);
   installFakeLlm(root, holder);
   const session = makeSession(root.sessions, SESSION);

@@ -35,7 +35,7 @@
  */
 import assert from 'node:assert/strict';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 import * as host from '../lib/index.js';
 
 const NS = 'suggest-ghost';
@@ -136,7 +136,7 @@ function installFakeLlm(root) {
 async function boot(medium) {
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   installSettingsService(root, medium);
   installFakeLlm(root);
   // ⚠️ 必须把 `inject` 一起带进来：少了它 `settings` 永远不会注入，于是

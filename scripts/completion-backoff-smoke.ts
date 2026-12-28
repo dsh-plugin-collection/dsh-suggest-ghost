@@ -50,7 +50,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 
 import {
   BACKOFF_NETWORK_FAILURES,
@@ -317,7 +317,7 @@ async function drive(moduleUrl, steps, opts = {}) {
   const host = await import(moduleUrl ?? pathToFileURL(join(LIB, 'index.js')).href);
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   const settings = new MemorySettings(root);
   const llm = new FakeLlm(root);
   host.apply(root, { ...CONFIG });

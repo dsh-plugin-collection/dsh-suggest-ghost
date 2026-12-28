@@ -37,7 +37,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 
 // 测试自己开档（默认门槛是 warn ⇒ 本单的 debug 级留痕一行都看不到）。不改生产默认。
 process.env.DSH_SUGGEST_GHOST_TRACE ??= 'debug';
@@ -142,7 +142,7 @@ function installFakeLlm(root) {
 const medium = makeMedium();
 const root = new Context();
 if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-new SessionStore(root);
+installSessionStore(root);
 const settings = installSettingsService(root, medium);
 const { requests: llmRequests } = installFakeLlm(root);
 

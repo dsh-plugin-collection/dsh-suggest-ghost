@@ -32,7 +32,7 @@
 // 仍是同一个 ns 里的两个 JSON 字符串，所以下面五个小节的断言一个字都不用改。
 import assert from 'node:assert/strict';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 import { apply as applyHost, inject as hostInject, name as hostName } from '../lib/index.js';
 // 留痕自 2026-10-26 起分级：默认只有 warn/error 到达用户侧（心跳类走 console.debug 静默）。
 // 本脚本靠抓 `[ops-trace]` 文本断言行为，故在加载插件前把门槛放到 debug。
@@ -169,7 +169,7 @@ function makeSession(store, id, { turns, userTexts }) {
 async function bootProcess(medium, seed = {}) {
   const root = new Context();
   if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-  new SessionStore(root);
+  installSessionStore(root);
   // settings 服务必须在插件 apply 之前就位：`ctx.inject(['settings'])` 是把回调挂成
   // 一个 fiber，服务后建则回调不再触发（真实宿主里 loader 保证服务先于插件）。
   const settings = installSettingsService(root, medium);

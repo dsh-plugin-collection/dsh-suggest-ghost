@@ -1,6 +1,8 @@
-# 逐格验证台账：14 个代次 × 5 个验证面
+# 逐格验证台账：16 个代次 × 5 个验证面
 
 面向读者的支持声明在 [README 的「支持的 DSH 内核」](../README.md#支持的-dsh-内核)。这篇记的是**验证本身**：每一代跑过哪几面、哪几面在这台机器上判不了、以及为什么总体判定不含设置面。
+
+最近一次全量复跑：2026-12-25（**Gitea #254：声明面收口 + 登记 `0.3.0-rc.5` 与 `0.4.0-alpha.1`**），明细 `../scripts/cross-kernel/out/across-kernels-2026-12-25T06-43-57-581Z.json`，逐代踩坑见 [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md) §31。总体 **绿 16 / 红 0 / 未判定 0**（门禁分面另有 2 个未判定，与历轮同）。**前十四代的六项读数逐项核对未被本轮改动影响**（见 FINDINGS §31.3）。这一轮与前六轮不同：**改的是声明面**——`engines.dsh` 与 6 枚 peer 从此由代次表推导。
 
 最近一次全量复跑：2026-12-22（登记 `0.3.0-rc.4` 时，Gitea #241 四续），明细 `../scripts/cross-kernel/out/across-kernels-2026-12-22T02-25-02-305Z.json`，逐代踩坑见 [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md) §30。总体 **绿 14 / 红 0 / 未判定 0**（门禁分面另有 2 个未判定：0.1.2-rc.1 与 0.1.5-rc.3 的 `dsh-app-boot` 不导出 `evaluatePluginCompatibility`，那两代根本没有准入闸）。**前十三代的读数已逐项核对未被本轮改动影响**（六项全等，见 FINDINGS §30.3）。
 
@@ -30,6 +32,8 @@
 | `0.3.0-rc.2` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §27.2（`docs/cross-kernel-shots/0.3.0-rc.2-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合） | 🟡 同上 |
 | `0.3.0-rc.3` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §29.2（`docs/cross-kernel-shots/0.3.0-rc.3-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合，`shown=true` / 18 字符） | 🟡 同上 |
 | `0.3.0-rc.4` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §30.2（`docs/cross-kernel-shots/0.3.0-rc.4-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合，`shown=true` / 4 字符） | 🟡 同上 |
+| `0.3.0-rc.5` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §31.2（`docs/cross-kernel-shots/0.3.0-rc.5-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合） | 🟡 同上 |
+| `0.4.0-alpha.1` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §31.2（`docs/cross-kernel-shots/0.4.0-alpha.1-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合，`shown=true` / 13 字符） | 🟡 同上 |
 
 ## 设置面那一列的 🟡 是量具边界，不是插件缺陷
 
@@ -97,17 +101,34 @@ $ npm run verify:overlay-slot
 ## 复跑
 
 ```bash
-npm run verify:kernels        # 十二代回归；代次清单只有一处事实来源：scripts/cross-kernel/generations.ts
+npm run verify:kernels        # 十六代回归；代次清单只有一处事实来源：scripts/cross-kernel/generations.ts
 node scripts/cross-kernel/type-surface.ts   # 类型面
+node --experimental-strip-types scripts/declaration-ceiling-smoke.ts          # 声明面与代次表同源
+node --experimental-strip-types scripts/kernel-compat-shape-smoke.ts          # 探针格表与代次表逐格对齐
 ```
 
-新增一根内核时的动作顺序：登记进 `generations.ts` → 复跑 → 只有安装面需要补 peer 枚举项（准入面不需要，理由见两套口径那节）。`0.2.2-rc.1` 与 `0.2.2-rc.5` 都没有补枚举项，只登记 + 重跑就全绿；
-`0.2.3-alpha.4` 与 `0.3.0-rc.1` 都是**例外**：各自跨了一个 minor，安装面（npm/pnpm 不带 `includePrerelease`）对上一根的 `^` 枚举判假，所以 peer 各补了 `^0.2.3-alpha.4` / `^0.3.0-rc.1`、`engines.dsh` 各补了一条 tuple 条款（见 [cross-kernel-support.md](./cross-kernel-support.md) 的两套口径）。
+新增一根内核时的动作顺序（Gitea #254 之后）：
 
-⚠️ 补 `engines.dsh` 时**追加新条款**，不要把上一根的 `<0.2.4-0` 改成 `<0.4.0-0`：后者会让 `0.2.4` ~ `0.2.99` 这些**从未发布也从未验过**的版本一起被放行（实测 `0.2.4` 在旧写法下 peer 判真而 engines 判假，两者本就不齐——追加条款不扩大这个缺口，改上界会）。
+1. 登记进 `scripts/cross-kernel/generations.ts`（含该 tuple 的 `ceiling`）；
+2. `src/kernel-compat.ts` 四个探针各补一格；
+3. `node --experimental-strip-types scripts/sync-declaration.ts` —— 由代次表推导
+   `engines.dsh` 与 6 枚 peer，**别手抄**；
+4. 复跑四面 + 上面两条闸。
 
-顶段上界（`<0.4.0-0`）的普查登记与 **0.4.0 换线动作清单**在
+**第 3 步取代了原先的「补枚举项 / 追加 tuple 条款」**。#254 之前那里写的是两条规矩：
+「只有安装面需要补 peer 枚举项」与「补 `engines.dsh` 时追加新条款、不要改上一根的上界，
+否则 `0.2.4` ~ `0.2.99` 这些从未发布也从未验过的版本会一起被放行」。两条都被实测推翻过：
+
+- 「追加条款」保住了错的一侧——caret 追加同样在放行未验证的代次
+  （`^0.1.2-rc.1` 把 `0.1.3` / `0.1.6` 都放行了），而 ≤0.2.0 的内核**只读 peer**；
+- 「改上界」的真正代价只有一个——`<0.4.0-0` 连 `0.4.0-alpha.1` 都挡住
+  （semver 里 `0.4.0-alpha.1 > 0.4.0-0`）。
+
+现在逐代一条 `>=id <该段上界`，未验证的 tuple 照样拦得住，0.4 线也进得来。
+方向判据钉在 `scripts/declaration-ceiling-smoke.ts`。
+
+顶段上界的普查登记与 **0.4.0 换线动作清单**在
 [cross-kernel-support.md](./cross-kernel-support.md#软上限普查与换线动作清单2026-12-15gitea-246)；
-`scripts/declaration-ceiling-smoke.ts` 把当前顶段钉住，换线时它会先红。
+该清单 2026-12-25 已走完一遍，第 3 步就地改写过（原文保留在那一节里）。
 
 逐轮踩坑见 [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md)；本轮（登记 `0.3.0-rc.1`）是 §25，其中 §25.2 又是一条**量具欠新内核**的假红（`sessionProjections.registrations` → `viewCells` 改名），§24.4 / §24.5 是上一轮的同族两条。

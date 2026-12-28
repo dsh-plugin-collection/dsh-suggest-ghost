@@ -41,7 +41,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 import { systemPrompt } from '../lib/generate.js';
 import { LANGUAGE_TOKEN, MAX_CHARS_TOKEN } from '../lib/prompt-override.js';
 
@@ -142,7 +142,7 @@ function installFakeLlm(root) {
 // ── 装配：显式路由对 + 固定字符上限，便于逐字节比对内置模板 ────────────────────
 const root = new Context();
 if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-new SessionStore(root);
+installSessionStore(root);
 const settings = installSettingsService(root);
 const { service: fakeLlm, requests: llmRequests } = installFakeLlm(root);
 void fakeLlm;

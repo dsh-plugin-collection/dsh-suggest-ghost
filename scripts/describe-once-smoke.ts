@@ -37,7 +37,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Context, Service } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = process.env.GHOST_DESCRIBE_REPO ?? join(HERE, '..');
@@ -159,7 +159,7 @@ counter.generations = 0;
 const medium = makeMedium();
 const root = new Context();
 if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-new SessionStore(root);
+installSessionStore(root);
 // settings 服务**必须**在 apply 之前注册：`ctx.inject` 不会为晚到的服务再触发一次
 // （坑写在 coldstart-e2e.ts 的同名注释里）。
 const settings = installSettingsService(root, medium, counter);

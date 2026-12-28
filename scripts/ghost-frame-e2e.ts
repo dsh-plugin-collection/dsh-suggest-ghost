@@ -70,7 +70,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Context } from '@deepseek-ai/cordis';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import { installSessionStore } from './lib/session-harness.ts';
 
 import { alignCompletion, decideInlineForm } from '../src/client/completion-align.ts';
 // 留痕自 2026-10-26 起分级：默认只有 warn/error 到达用户侧（心跳类走 console.debug 静默）。
@@ -267,7 +267,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const root = new Context();
 if (root.logger === undefined) root.logger = { info() {}, warn() {}, debug() {} };
-new SessionStore(root);
+installSessionStore(root);
 const sessions = root.sessions;
 const fakeLlm = makeFakeLlm(buildStreamChunks());
 
