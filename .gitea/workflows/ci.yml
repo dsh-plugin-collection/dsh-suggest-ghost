@@ -114,5 +114,50 @@ jobs:
             NODE_OPTIONS=--max-old-space-size=8192 npm install --no-save --no-audit --no-fund --legacy-peer-deps
           fi
 
+      - name: 2.5 Chromium provisioning（第 85 段 regen-pending-smoke 等四个 DOM 段；CHROME_BIN 优先）
+        # 尾巴口径（ghost-260-chase-main.md／ci-sim 读数）：runner 镜像 Alpine/musl、uid 100 无 sudo；
+        # playwright --with-deps 要 root、纯下载路 glibc 包 ~80KB/s 太慢；apk community 仓可达但
+        # uid 100 写不进 /lib/apk/db ⇒ --root 独立 db 绕属主墙。三路按成本排序，任一命中即停。
+        run: |
+          set -eu
+          note() {
+            echo "$1"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          if [ -n "${CHROME_BIN:-}" ] && [ -x "${CHROME_BIN}" ]; then
+            note "chrome: 既有 CHROME_BIN=${CHROME_BIN}（跳过 provisioning）"
+          else
+            pick=""
+            # ① 镜像/缓存里已有 ms-playwright 浏览器：取最高 revision
+            pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
+            # ② apk --root musl 原生路（900s 预算）
+            if [ -z "$pick" ] && command -v apk >/dev/null 2>&1; then
+              note "chrome: 试 apk --root musl 原生路（900s 预算）"
+              timeout 900 apk add --no-cache --no-logfile --root /tmp/apkroot chromium >/dev/null 2>&1 || true
+              pick="$(ls /tmp/apkroot/usr/bin/chromium-browser /tmp/apkroot/usr/lib/chromium/chromium 2>/dev/null | head -1 || true)"
+            fi
+            # ③ playwright 纯下载兜底（glibc CFT 包；1800s 预算）＋ symlink 1248 口径
+            if [ -z "$pick" ]; then
+              note "chrome: playwright 纯下载兜底（1800s 预算）"
+              timeout 1800 npx --yes playwright@1.64.0 install chromium >/dev/null 2>&1 || true
+              pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
+            fi
+            if [ -n "$pick" ]; then
+              case "$pick" in
+                *chromium-1248/chrome-linux64/chrome) : ;;
+                *)
+                  mkdir -p "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64"
+                  ln -sfn "$pick" "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome" 2>/dev/null || true
+                  ;;
+              esac
+              echo "CHROME_BIN=$pick" >> "${GITHUB_ENV:?GITHUB_ENV 未设置}"
+              note "chrome: 落定 $pick（CHROME_BIN 已注入后续步骤）"
+            else
+              note "chrome: 三路皆空——第 85 段将按教义打红（NOT-COVERED 不静默绿）"
+            fi
+          fi
+
       - name: 3. npm test（build 先行 ⇒ 冒烟跑在刚产出的 lib/ 上，#233 在此闭合）
         run: npm test
