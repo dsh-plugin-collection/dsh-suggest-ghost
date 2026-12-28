@@ -115,9 +115,17 @@ jobs:
           fi
 
       - name: 2.5 Chromium provisioning（第 85 段 regen-pending-smoke 等四个 DOM 段；CHROME_BIN 优先）
-        # 尾巴口径（ghost-260-chase-main.md／ci-sim 读数）：runner 镜像 Alpine/musl、uid 100 无 sudo；
-        # playwright --with-deps 要 root、纯下载路 glibc 包 ~80KB/s 太慢；apk community 仓可达但
-        # uid 100 写不进 /lib/apk/db ⇒ --root 独立 db 绕属主墙。三路按成本排序，任一命中即停。
+        # 尾巴口径（ghost-260-chase-main.md／ci-sim／run 17982+17989 读数）：runner 镜像
+        # Alpine 3.23/musl、uid 100 无 sudo，镜像里只有 node——无 chromium、无 playwright。
+        # 选路②＝CI 自下载、自包含，不赌镜像。三条路实测过：
+        #   · CFT/gcompat 路（glibc 包＋musl loader＋FORTIFY shim）：--version 能过、headless
+        #     确定性段错误——弃（读数在 PR 评论）。
+        #   · `apk add --root --initdb --usermode chromium`：usermode db 吃不到 community
+        #     索引，"chromium (no such package)"——弃。
+        #   · **apk 闭包解包路（本步主力）**：chromium 及传递依赖（~180 个 apk）从 alpine
+        #     镜像现下现解、tar 解进前缀目录——不碰 /lib/apk/db 属主墙，musl 原生零兼容层。
+        #     实测第 85 段 20/20 绿、CDP 端口 1s 起。镜像 aliyun ~4MB/s（googleapis ~80KB/s）。
+        # 顺序：① 既有 CHROME_BIN ⇒ ② 缓存已有 chrome ⇒ ③ apk 闭包 ⇒ ④ playwright 兜底。
         run: |
           set -eu
           note() {
@@ -130,28 +138,84 @@ jobs:
             note "chrome: 既有 CHROME_BIN=${CHROME_BIN}（跳过 provisioning）"
           else
             pick=""
-            # ① 镜像/缓存里已有 ms-playwright 浏览器：取最高 revision
+            # ② 缓存里已有 ms-playwright 浏览器：取最高 revision
             pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
-            # ② apk --root musl 原生路（900s 预算）：--initdb --usermode 绕 uid-100 属主墙；
-            #    镜像 /etc/apk/repositories 缺 community 索引时显式 -X 补（run 17982 读数）
-            if [ -z "$pick" ] && command -v apk >/dev/null 2>&1; then
-              note "chrome: 试 apk --root musl 原生路（900s 预算）"
-              timeout 900 apk add --no-cache --no-logfile --initdb --usermode \
-                -X "https://dl-cdn.alpinelinux.org/alpine/v3.23/community" \
-                --root /tmp/apkroot chromium >/dev/null 2>&1 \
-                || timeout 900 apk add --no-cache --no-logfile --initdb --usermode \
-                     --root /tmp/apkroot chromium >/dev/null 2>&1 || true
-              pick="$(ls /tmp/apkroot/usr/bin/chromium-browser /tmp/apkroot/usr/lib/chromium/chromium 2>/dev/null | head -1 || true)"
-            fi
-            # ③ playwright 纯下载兜底（glibc CFT 包；1800s 预算）＋ symlink 1248 口径
+            # ③ apk 闭包解包路（主力）：索引现拉、闭包现算、apk 现下现解
             if [ -z "$pick" ]; then
-              note "chrome: npmmirror CFT 快路（实测 2.4MB/s，180s 预算）"
-              mkdir -p "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64"
-              timeout 180 curl -fsSL -o /tmp/chrome-cft.zip \
-                "https://registry.npmmirror.com/-/binary/chrome-for-testing/149.0.7827.53/linux64/chrome-linux64.zip" \
-                && (cd "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64" && unzip -qo /tmp/chrome-cft.zip) \
-                && pick="$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome-linux64/chrome"
+              note "chrome: apk 闭包解包路（aliyun/tuna 镜像）"
+              W="${RUNNER_TEMP:-/tmp}/dsh-chrome"
+              rm -rf "$W"; mkdir -p "$W/dl" "$W/prefix"
+              MIRRORS="https://mirrors.aliyun.com/alpine https://mirrors.tuna.tsinghua.edu.cn/alpine https://dl-cdn.alpinelinux.org/alpine"
+              for R in main community; do
+                for M in $MIRRORS; do
+                  curl -fsSL -m 60 "$M/v3.23/$R/x86_64/APKINDEX.tar.gz" -o "$W/$R.tgz" 2>/dev/null && break
+                done
+                tar -xzOf "$W/$R.tgz" APKINDEX > "$W/$R.idx" 2>/dev/null || true
+              done
+              cat "$W/main.idx" "$W/community.idx" > "$W/ALL.idx"
+              node -e '
+                const fs = require("fs");
+                const recs = []; let cur = null;
+                for (const l of fs.readFileSync(process.argv[1], "utf8").split("\n")) {
+                  if (/^P:/.test(l)) { cur = { name: l.slice(2), v: "", deps: [], prov: [] }; recs.push(cur); }
+                  else if (cur) {
+                    if (/^V:/.test(l)) cur.v = l.slice(2);
+                    else if (/^[dD]:/.test(l)) cur.deps.push(...l.slice(2).trim().split(/\s+/));
+                    else if (/^p:/.test(l)) cur.prov.push(...l.slice(2).trim().split(/\s+/));
+                  }
+                }
+                const byName = {}; for (const r of recs) byName[r.name] = r;
+                const soProv = {};
+                for (const r of recs) for (const p of r.prov) { const m = p.match(/^so:(.+?)(=|$)/); if (m) soProv[m[1]] = r.name; }
+                const seen = new Set(); const out = [];
+                const add = (name) => {
+                  if (seen.has(name)) return; seen.add(name);
+                  const r = byName[name]; if (!r) return;
+                  out.push(name + "\t" + r.v);
+                  for (const d of r.deps) {
+                    const s = d.split(/[<>=~]/)[0];
+                    if (byName[s]) add(s);
+                    else { const so = soProv[d.replace(/^so:/, "")]; if (so) add(so); }
+                  }
+                };
+                add("chromium"); add("chromium-common");
+                fs.writeFileSync(process.argv[2], out.join("\n") + "\n");
+              ' "$W/ALL.idx" "$W/closure.tsv"
+              while IFS="$(printf '\t')" read -r P V; do
+                [ -z "$V" ] && continue
+                for M in $MIRRORS; do
+                  for R in main community; do
+                    timeout 90 curl -fsSL -o "$W/dl/$P.apk" "$M/v3.23/$R/x86_64/$P-$V.apk" 2>/dev/null && break 2
+                  done
+                done
+              done < "$W/closure.tsv"
+              for f in "$W"/dl/*.apk; do tar -xzf "$f" -C "$W/prefix" 2>/dev/null || true; done
+              BIN="$W/prefix/usr/bin/chromium-browser"
+              [ -x "$BIN" ] || BIN="$W/prefix/usr/lib/chromium/chromium"
+              if [ -x "$BIN" ]; then
+                # 字体：闭包带 font-opensans；给 fontconfig 一份指向前缀字体的配置＋别名
+                mkdir -p "$W/fc/cache"
+                {
+                  printf '<?xml version="1.0"?>\n<fontconfig>\n'
+                  printf '  <dir>%s/usr/share/fonts</dir>\n' "$W/prefix"
+                  printf '  <cachedir>%s/fc/cache</cachedir>\n' "$W"
+                  printf '  <alias><family>sans-serif</family><prefer><family>Open Sans</family></prefer></alias>\n'
+                  printf '  <alias><family>sans</family><prefer><family>Open Sans</family></prefer></alias>\n'
+                  printf '</fontconfig>\n'
+                } > "$W/fc/fonts.conf"
+                LDP="$(find "$W/prefix/usr/lib" "$W/prefix/lib" -maxdepth 2 -type d 2>/dev/null | tr '\n' ':' | sed 's/:$//')"
+                {
+                  echo '#!/bin/sh'
+                  printf 'export LD_LIBRARY_PATH="%s/prefix/usr/lib:%s/prefix/lib:%s"\n' "$W" "$W" "$LDP"
+                  printf 'export FONTCONFIG_FILE="%s/fc/fonts.conf"\n' "$W"
+                  printf 'export FONTCONFIG_PATH="%s/fc"\n' "$W"
+                  printf 'exec "%s" "$@"\n' "$BIN"
+                } > "$W/chrome"
+                chmod +x "$W/chrome"
+                pick="$W/chrome"
+              fi
             fi
+            # ④ playwright 纯下载兜底（慢路；glibc 包在 musl 上未必跑得起来）
             if [ -z "$pick" ]; then
               note "chrome: playwright 纯下载兜底（1800s 预算）"
               timeout 1800 npx --yes playwright@1.64.0 install chromium >/dev/null 2>&1 || true
@@ -168,7 +232,7 @@ jobs:
               echo "CHROME_BIN=$pick" >> "${GITHUB_ENV:?GITHUB_ENV 未设置}"
               note "chrome: 落定 $pick（CHROME_BIN 已注入后续步骤）"
             else
-              note "chrome: 三路皆空——第 85 段将按教义打红（NOT-COVERED 不静默绿）"
+              note "chrome: 诸路皆空——第 85 段将按教义打红（NOT-COVERED 不静默绿）"
             fi
           fi
 
