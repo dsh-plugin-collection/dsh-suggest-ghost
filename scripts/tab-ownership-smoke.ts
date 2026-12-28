@@ -202,9 +202,14 @@ run('逐词（mode=chunk）：片段是画出后缀的前缀 ⇒ 允许；不是
     paintedText: painted, paintedContent: HISTORY, accepted: first, mode: 'chunk', chunk: firstChunk,
   });
   assert.equal(vFirst.allow, true, `第一枚片段被放弃了：${JSON.stringify({ firstChunk, first, vFirst })}`);
-  // 同一份输入在 full 模式下仍然判否 —— 证明这不是"把判据放宽了"，而是"按粒度分开判"。
+  // full 模式只认「首枚片段恰好是整条后缀」——证明这不是"把判据放宽了"，而是"按粒度分开判"。
+  // ⚠️ 不钉死 `allow === false`：ICU 词典随 node 构建漂移（runner 76.1 vs 开发机 78.3，
+  // history-smoke 同族、#260 已放宽一次），76.1 可能把整条后缀当**一枚**片段；那时
+  // firstChunk === suffix，full 放行是正解而非放宽。钉等价关系，两种切法下都有牙：
+  // proper-prefix 时 full 仍须判否（有人把 full 放宽 ⇒ 红），整后缀时 full 须放行。
   const asFull = acceptSourceVerdict({ paintedText: painted, paintedContent: HISTORY, accepted: first });
-  assert.equal(asFull.allow, false, 'full 模式被顺手放宽了：逐词的第一枚片段不该在 full 粒度下通过');
+  assert.equal(asFull.allow, firstChunk === HISTORY.suffix,
+    `full 模式与粒度不符：首枚片段${firstChunk === HISTORY.suffix ? '＝整条后缀，应放行' : '≠整条后缀，应判否'}`);
 
   // 最后一枚片段：吃掉前面的片段之后，浮层是按**新草稿**重画的 ⇒ 此刻画着的是剩下的尾巴。
   // 判据必须拿"此刻画着的那句"比，拿最初那条后缀比就是拿过期读数判事。
