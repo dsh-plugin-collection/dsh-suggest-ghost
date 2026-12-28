@@ -63,6 +63,7 @@ All notable changes to this project will be documented in this file.
 ### 致谢
 
 - **[@SparklingAstronaut](https://github.com/SparklingAstronaut)**：本版的两个修复都由其提出 —— PR #16（Cordis root 符号，修 `_ops` 消费与 HMR 补写退路）与 PR #17（多会话保留本会话幽灵、输入框重挂载后重绘）。收编时作者保留。
+- **[@Bozhu12](https://github.com/Bozhu12)**：本版收掉的 #5 由其报出（改采纳键后 Tab 仍吞 skill 菜单）；键位跟随与让路判据落在 0.12.0 / 0.13.0-beta.0，吞键收紧落在本版。
 
 ### English
 
@@ -70,6 +71,7 @@ All notable changes to this project will be documented in this file.
 - **fix** **Root context on Cordis 4.2**. Cordis 4.2 (shipped with DSH `0.3.0-rc.4`) exposes the application root only through `Context.root`; the plugin now resolves it through the Cordis symbol. `root-context-smoke` was 2/2 red before the fix.
 - **fix** **A session's own ghost text survives switching sessions**. A single global `_push` cell was broadcast to every client, so another session completing replaced this one's suggestion; it is now per-session. Reusing the shown content key also requires `overlay.isPainted`.
 - **[@SparklingAstronaut](https://github.com/SparklingAstronaut)** proposed both fixes in this release — PR #16 (the Cordis root symbol, fixing `_ops` consumption and the HMR re-write fallback) and PR #17 (keeping this session's ghost across sessions, and repainting after a composer remount). Authorship kept on cherry-pick.
+- **[@Bozhu12](https://github.com/Bozhu12)** reported #5 (Tab still swallowed by the ghost while the skill menu was open after remapping the accept key); the key-binding follow-through and the yield rule landed in 0.12.0 / 0.13.0-beta.0, and the swallow-key tightening in this release.
 - **Default changes: `maxOutputTokens` 512 → 1024 and `historyMinChars` 1 → 2** (2026-12-23). Reasoning models now start from 1024 tokens (at most two escalations to 4096 instead of three), and one-character drafts no longer trigger history completion.
 
 ## [0.15.0] - 2026-12-17
