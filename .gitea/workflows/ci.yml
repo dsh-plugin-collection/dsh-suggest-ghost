@@ -132,13 +132,26 @@ jobs:
             pick=""
             # ① 镜像/缓存里已有 ms-playwright 浏览器：取最高 revision
             pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
-            # ② apk --root musl 原生路（900s 预算）
+            # ② apk --root musl 原生路（900s 预算）：--initdb --usermode 绕 uid-100 属主墙；
+            #    镜像 /etc/apk/repositories 缺 community 索引时显式 -X 补（run 17982 读数）
             if [ -z "$pick" ] && command -v apk >/dev/null 2>&1; then
               note "chrome: 试 apk --root musl 原生路（900s 预算）"
-              timeout 900 apk add --no-cache --no-logfile --root /tmp/apkroot chromium >/dev/null 2>&1 || true
+              timeout 900 apk add --no-cache --no-logfile --initdb --usermode \
+                -X "https://dl-cdn.alpinelinux.org/alpine/v3.23/community" \
+                --root /tmp/apkroot chromium >/dev/null 2>&1 \
+                || timeout 900 apk add --no-cache --no-logfile --initdb --usermode \
+                     --root /tmp/apkroot chromium >/dev/null 2>&1 || true
               pick="$(ls /tmp/apkroot/usr/bin/chromium-browser /tmp/apkroot/usr/lib/chromium/chromium 2>/dev/null | head -1 || true)"
             fi
             # ③ playwright 纯下载兜底（glibc CFT 包；1800s 预算）＋ symlink 1248 口径
+            if [ -z "$pick" ]; then
+              note "chrome: npmmirror CFT 快路（实测 2.4MB/s，180s 预算）"
+              mkdir -p "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64"
+              timeout 180 curl -fsSL -o /tmp/chrome-cft.zip \
+                "https://registry.npmmirror.com/-/binary/chrome-for-testing/149.0.7827.53/linux64/chrome-linux64.zip" \
+                && (cd "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64" && unzip -qo /tmp/chrome-cft.zip) \
+                && pick="$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome-linux64/chrome"
+            fi
             if [ -z "$pick" ]; then
               note "chrome: playwright 纯下载兜底（1800s 预算）"
               timeout 1800 npx --yes playwright@1.64.0 install chromium >/dev/null 2>&1 || true
