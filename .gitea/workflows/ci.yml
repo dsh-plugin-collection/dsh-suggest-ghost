@@ -37,6 +37,11 @@ jobs:
       - name: 0. node 版本必须满足 package.json 的 engines
         # engines: ^22.19 || >=24；test:smoke 全链依赖 --experimental-strip-types。
         # 版本不对时在这里报清楚「是 runner 的 node 不满足」，而不是让 97 段链用语法错误暗示。
+        #
+        # 刻意**只闸 engines、不钉小版本**（#260 的口径）：runner 的 node 24.18.1 带系统 ICU 76.1，
+        # 开发机的 24.22 带 ICU 78.3，zh 词典分词因此不同（「提交一下代码」在 76.1 是一个词）。
+        # 钉版本＝把 CI 锁在一个小版本上；改为放宽那条断言（history-smoke 的逐词切分改钉
+        # 机制＋分段数区间），两个版本都绿，且分段真变了照样红。详见 PR #260 评论。
         run: |
           node -e '
             const [maj, min] = process.versions.node.split(".").map(Number);
