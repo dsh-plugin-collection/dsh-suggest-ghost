@@ -178,11 +178,60 @@ assert.deepEqual(extractHistory(nodes), ['第一条', '其他消息', '第一条
 assert.equal(nextAcceptChunk('run the tests'), 'run ');
 assert.equal(nextAcceptChunk('the tests'), 'the ');
 assert.equal(nextAcceptChunk('tests'), 'tests');
-// 中文词典分词；词尾标点跟随词
-const zh = '提交一下代码，然后跑测试';
-assert.equal(nextAcceptChunk(zh), '提交');
-assert.equal(nextAcceptChunk(zh.slice(2)), '一下');
-assert.equal(nextAcceptChunk(zh.slice(4)), '代码，');
+// 中文词典分词。**zh 词典数据随 ICU 版本漂移**，同一句在两个都合规的 node 上切法不同
+// （PR #260 的 run 17708 就是钉死切法红在 runner 上）：
+//   · ICU 78.3（node 24.22.0 官方构建，开发机）→ 提交|一下|代码|，|然后|跑|测试，首片「提交」
+//   · ICU 76.1（node 24.18.1，runner 用的系统 ICU）→ 提交一下代码|，|然后跑测试，首片「提交一下代码，」
+// 两者都满足 engines（^22.19 || >=24），是「合规但词典不同」，所以这里钉**机制＋分段数区间**，
+// 不钉具体切法（口径见 PR #260 评论）。三条不变量，每条都用变异自证过会红：
+//   ① 分段数 ∈ [3, 9]：整句并成一片（1 段）或逐字切（12 段）都出界 ⇒ 红；
+//   ② 逐片铺满原文（不丢字、不重字、不原地踏步）**且片数 == 词样段数**
+//      （全标点尾例外，整段算一片）：多吞一个词、漏吞一个词、把标点挂错边都红；
+//   ③ 片首是标点 ⇒ 整片都是标点（＝「全标点后缀整段收尾」那条例外），
+//      否则前导标点必须并入下一片、词尾标点必须跟随该词。
+// 两种实测切法留档在此；词典再漂出第三种时 ① 会先红，按这张表复核区间：
+//   ICU 78.3 → ['提交', '一下', '代码，', '然后', '跑', '测试']
+//   ICU 76.1 → ['提交一下代码，', '然后跑测试']
+{
+  const zh = '提交一下代码，然后跑测试';
+  const SEG_MIN = 3; // ICU 76.1 实测 3 段
+  const SEG_MAX = 9; // ICU 78.3 实测 7 段，留 2 段余量给词典微调
+  const segsOf = (text: string) =>
+    [...new Intl.Segmenter('zh', { granularity: 'word' }).segment(text)];
+  const segs = segsOf(zh);
+  assert.ok(
+    segs.length >= SEG_MIN && segs.length <= SEG_MAX,
+    `① zh 分段数 ${segs.length} 出界 [${SEG_MIN}, ${SEG_MAX}]：ICU 词典漂出预期（${segs.map(s => s.segment).join('|')}）`,
+  );
+  const wordSegs = segs.filter(s => s.isWordLike === true).length;
+  const pieces: string[] = [];
+  let rest = zh;
+  while (rest !== '') {
+    const piece = nextAcceptChunk(rest);
+    assert.notEqual(piece, '', `② 第 ${pieces.length + 1} 片是空串 ⇒ 铺不满原文（剩余 ${JSON.stringify(rest)}）`);
+    assert.ok(
+      rest.startsWith(piece),
+      `② 第 ${pieces.length + 1} 片不是剩余串的前缀：${JSON.stringify(piece)} ⊄ ${JSON.stringify(rest)}`,
+    );
+    pieces.push(piece);
+    rest = rest.slice(piece.length);
+    assert.ok(pieces.length <= zh.length, `② 片数 ${pieces.length} 已超原文长度 ⇒ 切分在原地踏步`);
+  }
+  assert.equal(pieces.join(''), zh, '② 逐片拼接必须还原原文');
+  assert.equal(
+    pieces.length,
+    wordSegs === 0 ? 1 : wordSegs,
+    `② 片数 ${pieces.length} ≠ 词样段数 ${wordSegs}：多吞或漏吞了词（${JSON.stringify(pieces)}）`,
+  );
+  for (const [i, piece] of pieces.entries()) {
+    const allPunct = /^[\s\p{P}\p{Z}]+$/u.test(piece);
+    assert.ok(
+      !/^[，。！？、；：「」《》（）\s]/u.test(piece) || allPunct,
+      `③ 第 ${i + 1} 片片首是标点/空白，却不是纯标点片：${JSON.stringify(piece)}`,
+    );
+  }
+}
+
 // 前导标点/空白并入下一片段（不产生纯空片段）
 assert.equal(nextAcceptChunk('，然后'), '，然后');
 assert.equal(nextAcceptChunk(' world'), ' world');

@@ -1,0 +1,240 @@
+# CI 门禁：`npm test`（= `npm run build && npm run test:smoke`）。
+#
+# 闭合两条工单的「结构性尾巴」：
+#   · #178「没有 test 脚本、没有 CI」—— test 脚本进 package.json，本文件进 .gitea/workflows/；
+#   · #233「test:smoke 不先 build，旧产物照样 exit 0」—— test 脚本把 build 放在链首，
+#     CI 跑的就是这条链，绿必然对应刚从 src 产出的 lib/。
+#
+# 语法参照 dsh-gitea-dispatch/.gitea/workflows/ci.yml（同实例上**唯一被跑绿过**的形态：
+# dsh-runner 标签 + 手写 clone + github.token，2026-12-22 仍有 success run）。
+# 不参照 dsh-later 的 actions/checkout@v4 + pnpm/action-setup 形态：那套在本实例
+# 从未被认领过（45 条 run 全 cancelled），Marketplace 可达性也未验证过。
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  # 同一分支/PR 的旧运行直接取消：CI 绿必须代表「最新那一版绿」。
+  group: ci-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: 门禁（build + test:smoke）
+    # ⚠️ 待核①（runner 标签）：`dsh-runner` 是 dsh-plugins org 唯一在线 runner 的标签
+    # （name=dsh-plugins-org，2026-12-23 经 /api/v1/orgs/dsh-plugins/actions/runners 确认）。
+    # 本仓此前 0 条 run 历史，首跑即验证；若一直 queued 不动，按 dsh-gitea-dispatch 文件头
+    # 的三条 API 复查路径排查（org runners / repo runners / job 的 labels+runner_id）。
+    runs-on: [dsh-runner]
+    # 实测量级：build ≈3s，test:smoke ≈2–3.5min（97 段链）；npm install 视 registry 而定。
+    # 15 分钟 = 对安装环节的抖动留余量，正常路径远用不满。
+    timeout-minutes: 15
+
+    steps:
+      - name: 0. node 版本必须满足 package.json 的 engines
+        # engines: ^22.19 || >=24；test:smoke 全链依赖 --experimental-strip-types。
+        # 版本不对时在这里报清楚「是 runner 的 node 不满足」，而不是让 97 段链用语法错误暗示。
+        #
+        # 刻意**只闸 engines、不钉小版本**（#260 的口径）：runner 的 node 24.18.1 带系统 ICU 76.1，
+        # 开发机的 24.22 带 ICU 78.3，zh 词典分词因此不同（「提交一下代码」在 76.1 是一个词）。
+        # 钉版本＝把 CI 锁在一个小版本上；改为放宽那条断言（history-smoke 的逐词切分改钉
+        # 机制＋分段数区间），两个版本都绿，且分段真变了照样红。详见 PR #260 评论。
+        run: |
+          node -e '
+            const [maj, min] = process.versions.node.split(".").map(Number);
+            const ok = (maj === 22 && min >= 19) || maj >= 24;
+            if (!ok) {
+              console.error("✗ runner 的 node " + process.versions.node + " 不满足 engines ^22.19 || >=24");
+              process.exit(1);
+            }
+            console.log("✓ node " + process.versions.node);
+          '
+
+      - name: 1. 检出（手写 clone；private 仓 + Marketplace 可达性未验证，不用 actions/checkout）
+        env:
+          GITEA_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [ -n "$(ls -A . 2>/dev/null)" ]; then
+            echo "工作区非空（runner 已放置内容），跳过 clone："
+            ls -A | head -20
+            exit 0
+          fi
+          REF="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          HOST="${GITHUB_SERVER_URL#*://}"
+          URL="http://oauth2:${GITEA_TOKEN}@${HOST}/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth=1 --branch "$REF" "$URL" .
+          # token 不进 .git/config（`git remote -v` 会把它打出来）。
+          git remote set-url origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          echo "✓ 检出 ${REF} @ $(git rev-parse --short HEAD)"
+
+      - name: 2. 依赖（pnpm 优先；corepack/pnpm 不可用时 npm＋8G 堆兜底）
+        # run 17947 的红：npm 安装树下 tsc 载入 492 文件 / 32.6M 实例 / 7.68GB / 110s，
+        # runner 默认堆 ~4GB ⇒ OOM（exit 134）。两个成因：① npm 比 pnpm 多解出 7 个包
+        # （dsh-typert-protocol 拖进 103 个 .d.ts）；② 更要命的是 npm 不读 pnpm-workspace
+        # 的 overrides——root 的 zod ^4.0.0 解到 4.6.7，与内核钉死的 4.6.6 成两份实例，
+        # hotness-store.ts 的 TS2589 类型爆炸是大头（zod 钉死后同一条 npm 路 tsc 只要
+        # 3s / 峰值 363MB）。装法因此改两段：
+        #   ① corepack 在 ⇒ pnpm install --frozen-lockfile——消费仓里的 pnpm-lock.yaml，
+        #      树小一个量级（199MB / 1.3s），tsc 直接过；
+        #   ② corepack/pnpm 不可用 ⇒ npm install --legacy-peer-deps（zod 已在
+        #      devDependencies 钉死 4.6.6，npm 认 package.json），并把
+        #      NODE_OPTIONS=--max-old-space-size=8192 写进 GITHUB_ENV——OOM 发生在步骤 3
+        #      的 tsc，而步骤间 env 不互通，不在这里接力、兜底就白兜；8G 堆是保险
+        #      （实测峰值 363MB，远用不满）。GITHUB_ENV 写法沿用 dsh-gitea-dispatch
+        #      已跑绿的形态。
+        # 两路各打一行「走了哪条」并追加进 GITHUB_STEP_SUMMARY，run 日志/summary 可见。
+        # --legacy-peer-deps 的来历（沿用 99820c0）：首跑 run 17705 ERESOLVE——root 的 dev
+        # cordis ^4.2.1 撞 dsh-client-ui-primitives 的 peer cordis ~4.0.4；本仓实际跑在
+        # cordis 4.2.x 上，pnpm 本地同为宽松 peer 解析——旗标只是让 npm 对齐同一语义，
+        # 不改变装出来的树。
+        # ⚠️ 尾巴（2026-12-28 在 127.0.0.1:5000/apbot:act-runner-custom 镜像内实测）：镜像里
+        # 只有 node 24.18.1 + npm 11.11.0，**无 corepack、无 pnpm** ⇒ 当前 runner 实际走 ②；
+        # 镜像日后若带上 corepack，① 自动接管，本文件无需再改。
+        run: |
+          set -eu
+          note_path() {
+            echo "$1"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          if command -v corepack >/dev/null 2>&1 \
+             && corepack enable >/dev/null 2>&1 \
+             && command -v pnpm >/dev/null 2>&1 \
+             && pnpm --version >/dev/null 2>&1; then
+            note_path "安装路径：pnpm（corepack，pnpm $(pnpm --version)）→ pnpm install --frozen-lockfile"
+            pnpm install --frozen-lockfile
+          else
+            note_path "安装路径：npm 兜底（corepack/pnpm 不可用）→ npm install --legacy-peer-deps ＋ 8G 堆（--max-old-space-size=8192）"
+            echo "NODE_OPTIONS=--max-old-space-size=8192" >> "${GITHUB_ENV:?GITHUB_ENV 未设置，8G 堆传不到步骤 3 的 tsc}"
+            NODE_OPTIONS=--max-old-space-size=8192 npm install --no-save --no-audit --no-fund --legacy-peer-deps
+          fi
+
+      - name: 2.5 Chromium provisioning（第 85 段 regen-pending-smoke 等四个 DOM 段；CHROME_BIN 优先）
+        # 尾巴口径（ghost-260-chase-main.md／ci-sim／run 17982+17989 读数）：runner 镜像
+        # Alpine 3.23/musl、uid 100 无 sudo，镜像里只有 node——无 chromium、无 playwright。
+        # 选路②＝CI 自下载、自包含，不赌镜像。三条路实测过：
+        #   · CFT/gcompat 路（glibc 包＋musl loader＋FORTIFY shim）：--version 能过、headless
+        #     确定性段错误——弃（读数在 PR 评论）。
+        #   · `apk add --root --initdb --usermode chromium`：usermode db 吃不到 community
+        #     索引，"chromium (no such package)"——弃。
+        #   · **apk 闭包解包路（本步主力）**：chromium 及传递依赖（~180 个 apk）从 alpine
+        #     镜像现下现解、tar 解进前缀目录——不碰 /lib/apk/db 属主墙，musl 原生零兼容层。
+        #     实测第 85 段 20/20 绿、CDP 端口 1s 起。镜像 aliyun ~4MB/s（googleapis ~80KB/s）。
+        # 顺序：① 既有 CHROME_BIN ⇒ ② 缓存已有 chrome ⇒ ③ apk 闭包 ⇒ ④ playwright 兜底。
+        run: |
+          set -eu
+          note() {
+            echo "$1"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          if [ -n "${CHROME_BIN:-}" ] && [ -x "${CHROME_BIN}" ]; then
+            note "chrome: 既有 CHROME_BIN=${CHROME_BIN}（跳过 provisioning）"
+          else
+            pick=""
+            # ② 缓存里已有 ms-playwright 浏览器：取最高 revision
+            pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
+            # ③ apk 闭包解包路（主力）：索引现拉、闭包现算、apk 现下现解
+            if [ -z "$pick" ]; then
+              note "chrome: apk 闭包解包路（aliyun/tuna 镜像）"
+              W="${RUNNER_TEMP:-/tmp}/dsh-chrome"
+              rm -rf "$W"; mkdir -p "$W/dl" "$W/prefix"
+              MIRRORS="https://mirrors.aliyun.com/alpine https://mirrors.tuna.tsinghua.edu.cn/alpine https://dl-cdn.alpinelinux.org/alpine"
+              for R in main community; do
+                for M in $MIRRORS; do
+                  curl -fsSL -m 60 "$M/v3.23/$R/x86_64/APKINDEX.tar.gz" -o "$W/$R.tgz" 2>/dev/null && break
+                done
+                tar -xzOf "$W/$R.tgz" APKINDEX > "$W/$R.idx" 2>/dev/null || true
+              done
+              cat "$W/main.idx" "$W/community.idx" > "$W/ALL.idx"
+              node -e '
+                const fs = require("fs");
+                const recs = []; let cur = null;
+                for (const l of fs.readFileSync(process.argv[1], "utf8").split("\n")) {
+                  if (/^P:/.test(l)) { cur = { name: l.slice(2), v: "", deps: [], prov: [] }; recs.push(cur); }
+                  else if (cur) {
+                    if (/^V:/.test(l)) cur.v = l.slice(2);
+                    else if (/^[dD]:/.test(l)) cur.deps.push(...l.slice(2).trim().split(/\s+/));
+                    else if (/^p:/.test(l)) cur.prov.push(...l.slice(2).trim().split(/\s+/));
+                  }
+                }
+                const byName = {}; for (const r of recs) byName[r.name] = r;
+                const soProv = {};
+                for (const r of recs) for (const p of r.prov) { const m = p.match(/^so:(.+?)(=|$)/); if (m) soProv[m[1]] = r.name; }
+                const seen = new Set(); const out = [];
+                const add = (name) => {
+                  if (seen.has(name)) return; seen.add(name);
+                  const r = byName[name]; if (!r) return;
+                  out.push(name + "\t" + r.v);
+                  for (const d of r.deps) {
+                    const s = d.split(/[<>=~]/)[0];
+                    if (byName[s]) add(s);
+                    else { const so = soProv[d.replace(/^so:/, "")]; if (so) add(so); }
+                  }
+                };
+                add("chromium"); add("chromium-common");
+                fs.writeFileSync(process.argv[2], out.join("\n") + "\n");
+              ' "$W/ALL.idx" "$W/closure.tsv"
+              while IFS="$(printf '\t')" read -r P V; do
+                [ -z "$V" ] && continue
+                for M in $MIRRORS; do
+                  for R in main community; do
+                    timeout 90 curl -fsSL -o "$W/dl/$P.apk" "$M/v3.23/$R/x86_64/$P-$V.apk" 2>/dev/null && break 2
+                  done
+                done
+              done < "$W/closure.tsv"
+              for f in "$W"/dl/*.apk; do tar -xzf "$f" -C "$W/prefix" 2>/dev/null || true; done
+              BIN="$W/prefix/usr/bin/chromium-browser"
+              [ -x "$BIN" ] || BIN="$W/prefix/usr/lib/chromium/chromium"
+              if [ -x "$BIN" ]; then
+                # 字体：闭包带 font-opensans；给 fontconfig 一份指向前缀字体的配置＋别名
+                mkdir -p "$W/fc/cache"
+                {
+                  printf '<?xml version="1.0"?>\n<fontconfig>\n'
+                  printf '  <dir>%s/usr/share/fonts</dir>\n' "$W/prefix"
+                  printf '  <cachedir>%s/fc/cache</cachedir>\n' "$W"
+                  printf '  <alias><family>sans-serif</family><prefer><family>Open Sans</family></prefer></alias>\n'
+                  printf '  <alias><family>sans</family><prefer><family>Open Sans</family></prefer></alias>\n'
+                  printf '</fontconfig>\n'
+                } > "$W/fc/fonts.conf"
+                LDP="$(find "$W/prefix/usr/lib" "$W/prefix/lib" -maxdepth 2 -type d 2>/dev/null | tr '\n' ':' | sed 's/:$//')"
+                {
+                  echo '#!/bin/sh'
+                  printf 'export LD_LIBRARY_PATH="%s/prefix/usr/lib:%s/prefix/lib:%s"\n' "$W" "$W" "$LDP"
+                  printf 'export FONTCONFIG_FILE="%s/fc/fonts.conf"\n' "$W"
+                  printf 'export FONTCONFIG_PATH="%s/fc"\n' "$W"
+                  printf 'exec "%s" "$@"\n' "$BIN"
+                } > "$W/chrome"
+                chmod +x "$W/chrome"
+                pick="$W/chrome"
+              fi
+            fi
+            # ④ playwright 纯下载兜底（慢路；glibc 包在 musl 上未必跑得起来）
+            if [ -z "$pick" ]; then
+              note "chrome: playwright 纯下载兜底（1800s 预算）"
+              timeout 1800 npx --yes playwright@1.64.0 install chromium >/dev/null 2>&1 || true
+              pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
+            fi
+            if [ -n "$pick" ]; then
+              case "$pick" in
+                *chromium-1248/chrome-linux64/chrome) : ;;
+                *)
+                  mkdir -p "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64"
+                  ln -sfn "$pick" "$HOME/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome" 2>/dev/null || true
+                  ;;
+              esac
+              echo "CHROME_BIN=$pick" >> "${GITHUB_ENV:?GITHUB_ENV 未设置}"
+              note "chrome: 落定 $pick（CHROME_BIN 已注入后续步骤）"
+            else
+              note "chrome: 诸路皆空——第 85 段将按教义打红（NOT-COVERED 不静默绿）"
+            fi
+          fi
+
+      - name: 3. npm test（build 先行 ⇒ 冒烟跑在刚产出的 lib/ 上，#233 在此闭合）
+        run: npm test
