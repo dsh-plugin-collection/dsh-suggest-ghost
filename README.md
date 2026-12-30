@@ -8,7 +8,7 @@
 
 [![version](https://img.shields.io/badge/version-0.17.0--beta.0-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-suggest-ghost)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--rc.1_%E2%86%92_0.4.0--alpha.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--rc.1_%E2%86%92_0.4.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 
 > DeepSeek Harness Web 输入预测插件：回合结束后用一次辅助 LLM 调用预测你的下一条提示词，草稿为空时以幽灵文本显示在输入框里；输入过程中则从当前会话历史找前缀补全。Tab 整条采纳，→ 逐词采纳。
 
@@ -189,6 +189,7 @@ dsh plugin --profile web add .
 | `0.3.0-rc.4` | 支持（rc；四面已跑 + **UI 面有真 GUI 截图**；设置面未判定） |
 | `0.3.0-rc.5` | 支持（rc；四面已跑 + **UI 面有真 GUI 截图**；设置面未判定） |
 | `0.4.0-alpha.1` | 支持（**alpha**；四面已跑 + **UI 面有真 GUI 截图**；设置面未判定。0.4 线的第一个预发布，**不构成对 0.4.0 正式版的承诺**） |
+| `0.4.0-rc.2` | 支持（rc；四面已跑 + **UI 面有真 GUI 截图**；设置面未判定。`latest` 与 `next` 都在它上面，**不构成对 0.4.0 正式版的承诺**） |
 
 声明在 `package.json` 的 `engines.dsh`（由 `scripts/cross-kernel/generations.ts` 的代次表**推导**，不手抄；见 [docs/cross-kernel-support.md](docs/cross-kernel-support.md)）：
 
@@ -220,7 +221,7 @@ Node 需要 `^22.19 || >=24`。6 枚 kernel-scoped 的 `@deepseek-ai/dsh-*` peer
 |---|---|
 | `0.1.2` | 打开「流式投递建议」也不会逐帧浮现，建议仍按整段一次性出现（该代拿不到生成开始/结束的边沿）。其余功能不受影响 |
 
-逐格验证台账（16 个代次 × 5 个验证面，含哪些面在这台机器上判不了）在 [docs/verification.md](docs/verification.md)。
+逐格验证台账（17 个代次 × 5 个验证面，含哪些面在这台机器上判不了）在 [docs/verification.md](docs/verification.md)。
 
 ## 已知限制
 

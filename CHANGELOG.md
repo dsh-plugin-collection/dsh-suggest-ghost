@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### 新增
+
+- **内核 `0.4.0-rc.2` 登记进代次表**（Gitea #241 五续，2026-12-30）。宿主把 `latest` 与 `next`
+  都指到了 rc.2；声明面**不需要再动**——#254 之后 engines / peer 都由代次表推导，0.4 段的条款
+  是同段折叠取最低下界，加一行 rc.2 折叠后逐字不变（`sync-declaration.ts` 跑出来与现状相同）。
+  用 rc.2 自己的 `evaluatePluginCompatibility` 实测判 MET。只花"登记 + 重跑"：
+  代次表 +1 代、四探针各补一格（4 探针 × 17 代 = **68 格**，形状闸与 8 条注入自证全过），
+  四面重跑 **绿 17 / 红 0 / 未判定 0**，UI 面 `gui-round --gen 0.4.0-rc.2` **verdict PASS**
+  （`shown=true` / 15 字符，截图 `docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`）。
+  四个探针形状与 alpha.1 同形（projection 坐标 `:88` / `:102`、sourceLocation 移到 `models.ts:153`），
+  前十六代六项读数逐项未变。
+
+### 验收（2026-12-30 登记 `0.4.0-rc.2`；2026-12-25 那轮的读数被本表取代）
+
+| 命令 | 读数 |
+|---|---|
+| `npm run verify:kernels` | **绿 17 / 红 0 / 未判定 0**；门禁分面红 0 / 未判定 2（既有） |
+| `node scripts/cross-kernel/gate-matrix.ts` | `0.4.0-rc.2` **GREEN**（`engines.dsh` 单独决定） |
+| `node scripts/cross-kernel/type-surface.ts` | FACE A：rc.2 的 2 条 TS2742 与 `0.2.3-alpha.4`~`0.3.0-rc.5` 六代**同形**（pnpm 里 schemastery 双身份），**主线上既有**、非本代引入；FACE B 未判定为既有形态 |
+| `npm run verify:overlay-slot` | 17 代全提供该槽（`0.4.0-rc.2` 命中 7 个文件） |
+| `node scripts/kernel-compat-shape-smoke.ts` | 4 探针 × 17 代 = **68 格**逐格对齐；`--self-test` 8 条注入全部变红 |
+| `node scripts/declaration-ceiling-smoke.ts` | 全绿；`sync-declaration.ts` 跑出来 package.json 逐字不变 |
+| `node scripts/cross-kernel/gui-round.ts --gen 0.4.0-rc.2` | **verdict PASS**：`shown=true` / 15 字符；截图 `docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`（822×232 / 15634 B，含正文） |
+| 量具改动自证 | 前十六代的 `found`/`shapes`/`applyRan`/`loaderMounted`/`registrationCount`/`verdict` 六项与 2026-12-25 全量产物**逐项相同**；`registrationCount` rc.2 = 30（与 alpha.1 同，内核侧多注册一个） |
+
+### English
+
+- **Kernel `0.4.0-rc.2` registered** (Gitea #241, fifth continuation): the derived declaration is unchanged (same-tuple folding), the four faces rerun green 17 / 0 / 0, and the GUI face passes with a real screenshot.
+
 ## [0.17.0-beta.0] - 2026-12-25
 
 ### 发布摘要
