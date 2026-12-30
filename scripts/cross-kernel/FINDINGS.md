@@ -2991,3 +2991,81 @@ caret 追加同样在放行未验证的代次，而「改上界」真正的代�
   跨内核技能 §4 点过这一条：「声明支持到的末代」与「本地单测跑的那一代」是两件事。
   本轮**没有**顺手升它（会把整条冒烟链压在未验过的类型面上），记为遗留。
 - **`0.4.0` 正式版**发布后要另登一条重跑：本代是 `alpha`，登记它**不构成**对正式版的承诺。
+
+---
+
+## 32. 登记 `0.4.0-rc.2`：推导式声明的第一次"加行不改面"，以及三条环境侧的新坑（2026-12-30，Gitea #241 五续）
+
+### 32.1 声明面为什么一字没动
+
+#254 之后 `engines.dsh` 与 6 枚 peer 由 `generations.ts` 推导（`declaration.ts` +
+`sync-declaration.ts`）。0.4 段的条款是 `>=0.4.0-alpha.1 <0.5.0-0`，同段折叠**取下界最低的
+那条** ⇒ 往表里加 `0.4.0-rc.2` 折叠后逐字不变。实测：`sync-declaration.ts` 报
+"声明面与代次表一致"，且 `package.json` 的 diff 为空。准入用 rc.2 自己的
+`evaluatePluginCompatibility` 判 MET（对 `0.5.0-alpha.1` 才报 unmet）。
+
+⇒ 这是推导式声明的第一次兑现：**加一代只花"登记 + 重跑"**，与 #241 那六轮同价，
+但连"追加条款"这一步都省了（折叠 absorbs 它）。
+
+### 32.2 版本树、四面与 UI 面
+
+树是 2026-12-30 现场 `npm install` 出来的（11 个包逐个钉 0.4.0-rc.2，树根留 `.xk-pinned`）：
+`@deepseek-ai` 共 **392** 项，其中 **381 个 `dsh*` 包全部 0.4.0-rc.2、混版 0**；
+非 dsh 的 11 项里 cordis **4.3.0** / cosmokit **1.11.0** / schemastery **3.21.0** 都是正式版
+（alpha.1 那棵走 alpha 线，§31.4 第 2 条的安装面告警在这里不成立）。`.bin/dsh` 在位。
+EBADENGINE 照旧（要 `^24.22.3 || >=26.13.1`，本机 v24.22.0），只 warn。
+
+| 面 | 读数 |
+|---|---|
+| 准入（gate-matrix） | `0.4.0-rc.2` **GREEN**，语义 = `engines.dsh` 单独决定 |
+| 装配 + 投影（verify:kernels） | **绿 17 / 红 0 / 未判定 0**；门禁分面红 0 / 未判定 2（既有） |
+| 类型（type-surface） | FACE A：rc.2 有 **2 条 TS2742**（`src/index.ts:563/585`，`ConfigSchema` / `TransportSchema` 的推断类型指不到 schemastery），与 `0.2.3-alpha.4`~`0.3.0-rc.5` 六代**同形** ⇒ 主线既有、非本代引入（见 §32.4）；FACE B 未判定为既有形态 |
+| 槽位（overlay-slot） | 17 代全提供 `conversation.input.overlay`；rc.2 命中 7 个文件 |
+| UI（gui-round） | **verdict PASS**：`shown=true` / 15 字符；截图 `docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`（822×232 / 15634 B） |
+| 形状闸 | 4 探针 × 17 代 = **68 格**逐格对齐；`--self-test` 8 条注入全部变红 |
+| 顶段闸 | `declaration-ceiling-smoke` 全绿（17 代全覆盖） |
+
+**四个探针的形状与 alpha.1 同形、坐标按本代重写**（2026-12-30 实测）：
+① `dsh-settings/lib/types/index.d.ts` 与 rc.1 的那份 **diff 为空**（`:62` / `:80` / `:93` /
+`:98` / `:104` / `:110` / `:116`，无 register）；② `dsh-session-projection/lib/index.js` 的
+`register` 在 **`:88`**、`Object.assign(dispose, …)` 在 **`:102`**（与 alpha.1 同坐标；
+相对 rc.4 的 `:100`/`:114` 上移 12 行）；③ `SessionOrigin` 三值（`types.d.ts:117`）；
+④ `models/catalog` 计数 1、旧名 0，sourceLocation 从 `models.ts:144` 移到 **`models.ts:153`**
+（service 仍 `modelController`）。⇒ 照 alpha.1 抄、只换树路径与行号。
+
+### 32.3 前十六代逐项未变（自证）
+
+与 2026-12-25 的全量产物逐代比六项，**前十六代逐项相同**。`registrationCount`：
+rc.2 = **30**，与 alpha.1 同（§31.4 第 1 条：那一列数的是内核会话里的投影注册总数，
++1 是内核自己多注册一个，与本仓无关）。
+
+### 32.4 三条环境侧的新坑（都不是插件缺陷，但都会把 FAIL 读成"这代坏了"）
+
+1. **TYPE FACE 的 TS2742 是 pnpm 双身份，不是代次差异。** `src/index.ts:563/585` 的
+   `ConfigSchema` / `TransportSchema` 推断类型要引用
+   `.pnpm/@deepseek-ai+schemastery@3.20.2-alpha.3/...`，而文件里的 `z` 来自顶层 3.18.4
+   ⇒ 两份 schemastery 身份，类型名不出来。`git stash` 掉本轮改动重跑 type-surface，
+   **同样这六代红**（0.2.3-alpha.4 / 0.3.0-rc.1~rc.5）⇒ 主线既有。`src/index.ts` 自
+   12-25 起一字未动，病在依赖图：lock 里有一支要 `schemastery ~3.20.2-alpha.3`
+   （cordis `~4.2.2-alpha.3` 那一族）。修它要动 devDeps / overrides，**另开一条**，
+   不塞进本轮登记。
+2. **`gui-round` 的默认 CHROME 路径失效。** 它硬编码
+   `~/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`，而缓存里 1248 已经没了
+   （现存 1208 / 1232 / 1259）⇒ `spawn … ENOENT`，退出码 1、零截图，长得像"这代起不来"。
+   处置：`CHROME_BIN=<1259 的 chrome> node scripts/cross-kernel/gui-round.ts …`。
+   ⇒ 判 FAIL 前先确认 chrome 二进制在不在；这条与 §30.4 的"模型路由"是同一族：
+   **驱动器自己的环境坏了，会伪装成被测代次的缺陷**。
+3. **沙箱的 provider 声明与条目引用可以不同步。** 本轮沙箱 patch 里
+   `agent-default-model` / `suggest-ghost` 都写着 `provider: qwen4-local`，而
+   `llm-pi-ai.providers` 里**没有**这一条（活宿主删过、prune 又裁过）⇒ 与 §30.4 首跑
+   同形的 `no adapter registered`。处置照 §30.4：往 `providers` 补回 qwen4-local 块
+   （8443 上的代理是活进程），重跑即 PASS。⇒ **引用方与声明方要一起看**，
+   只检查条目配置会漏掉这一半。
+
+### 32.5 未判定
+
+- **设置写面**在 rc.2 上仍未判定（§26.7 同口径）。
+- **TYPE FACE 的 TS2742**（§32.4 第 1 条）留给独立一条修；本轮只登记不修。
+- **`devDependencies` 仍钉 `0.2.0-rc.2`**，落后于代次表末代 `0.4.0-rc.2`（§31.5 同一条遗留）。
+- **`0.4.0` 正式版**发布后仍要另登一条重跑：本代是 `latest` 与 `next`，
+  登记 rc **不构成**对正式版的承诺。

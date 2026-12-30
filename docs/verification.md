@@ -1,8 +1,10 @@
-# 逐格验证台账：16 个代次 × 5 个验证面
+# 逐格验证台账：17 个代次 × 5 个验证面
 
 面向读者的支持声明在 [README 的「支持的 DSH 内核」](../README.md#支持的-dsh-内核)。这篇记的是**验证本身**：每一代跑过哪几面、哪几面在这台机器上判不了、以及为什么总体判定不含设置面。
 
-最近一次全量复跑：2026-12-25（**Gitea #254：声明面收口 + 登记 `0.3.0-rc.5` 与 `0.4.0-alpha.1`**），明细 `../scripts/cross-kernel/out/across-kernels-2026-12-25T06-43-57-581Z.json`，逐代踩坑见 [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md) §31。总体 **绿 16 / 红 0 / 未判定 0**（门禁分面另有 2 个未判定，与历轮同）。**前十四代的六项读数逐项核对未被本轮改动影响**（见 FINDINGS §31.3）。这一轮与前六轮不同：**改的是声明面**——`engines.dsh` 与 6 枚 peer 从此由代次表推导。
+最近一次全量复跑：2026-12-30（登记 `0.4.0-rc.2` 时，Gitea #241 五续），明细 `../scripts/cross-kernel/out/across-kernels-2026-12-30T08-44-53-692Z.json`，逐代踩坑见 [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md) §32。总体 **绿 17 / 红 0 / 未判定 0**（门禁分面另有 2 个未判定，与历轮同）。**前十六代的六项读数逐项核对未被本轮改动影响**（见 FINDINGS §32.3）。
+
+上一次全量复跑：2026-12-25（**Gitea #254：声明面收口 + 登记 `0.3.0-rc.5` 与 `0.4.0-alpha.1`**），明细 `../scripts/cross-kernel/out/across-kernels-2026-12-25T06-43-57-581Z.json`，逐代踩坑见 [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md) §31。总体 **绿 16 / 红 0 / 未判定 0**（门禁分面另有 2 个未判定，与历轮同）。**前十四代的六项读数逐项核对未被那轮改动影响**（见 FINDINGS §31.3）。那一轮与前六轮不同：**改的是声明面**——`engines.dsh` 与 6 枚 peer 从此由代次表推导。
 
 最近一次全量复跑：2026-12-22（登记 `0.3.0-rc.4` 时，Gitea #241 四续），明细 `../scripts/cross-kernel/out/across-kernels-2026-12-22T02-25-02-305Z.json`，逐代踩坑见 [`../scripts/cross-kernel/FINDINGS.md`](../scripts/cross-kernel/FINDINGS.md) §30。总体 **绿 14 / 红 0 / 未判定 0**（门禁分面另有 2 个未判定：0.1.2-rc.1 与 0.1.5-rc.3 的 `dsh-app-boot` 不导出 `evaluatePluginCompatibility`，那两代根本没有准入闸）。**前十三代的读数已逐项核对未被本轮改动影响**（六项全等，见 FINDINGS §30.3）。
 
@@ -34,6 +36,7 @@
 | `0.3.0-rc.4` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §30.2（`docs/cross-kernel-shots/0.3.0-rc.4-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合，`shown=true` / 4 字符） | 🟡 同上 |
 | `0.3.0-rc.5` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §31.2（`docs/cross-kernel-shots/0.3.0-rc.5-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合） | 🟡 同上 |
 | `0.4.0-alpha.1` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §31.2（`docs/cross-kernel-shots/0.4.0-alpha.1-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合，`shown=true` / 13 字符） | 🟡 同上 |
+| `0.4.0-rc.2` | ✅ `engines.dsh` 单独决定 | ✅ | ✅ | ✅ FINDINGS §32.2（`docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`，真沙箱实例 + 真 Chromium + 真模型回合，`shown=true` / 15 字符） | 🟡 同上 |
 
 ## 设置面那一列的 🟡 是量具边界，不是插件缺陷
 

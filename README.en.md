@@ -8,7 +8,7 @@
 
 [![version](https://img.shields.io/badge/version-0.17.0--beta.0-0EA5E9)](https://github.com/dsh-plugin-collection/dsh-suggest-ghost)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--rc.1_%E2%86%92_0.4.0--alpha.1-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DeepSeek%20Harness-0.1.2--rc.1_%E2%86%92_0.4.0--rc.2-4D6BFE)](https://github.com/deepseek-ai/deepseek-harness)
 
 > Input prediction plugin for DeepSeek Harness Web: after each turn completes, one auxiliary LLM call predicts your next prompt and renders it as ghost text in the input box when the draft is empty; while you type, it completes from the current conversation history by prefix match. **Tab** accepts the whole suggestion, **→** accepts word by word.
 
@@ -189,6 +189,7 @@ Both images are the real render of this card on a real host (DSH 0.2.2-rc.1); th
 | `0.3.0-rc.4` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
 | `0.3.0-rc.5` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined) |
 | `0.4.0-alpha.1` | supported (**alpha**; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined). First 0.4 prerelease — **not a commitment to `0.4.0` final** |
+| `0.4.0-rc.2` | supported (rc; four faces measured + **GUI face has a real-GUI screenshot**; settings face undetermined). `latest` and `next` both point here — **not a commitment to `0.4.0` final** |
 
 Declared in `package.json` as `engines.dsh` — **derived from the generation ledger** (`scripts/cross-kernel/generations.ts`), never hand-copied; see [docs/cross-kernel-support.md](docs/cross-kernel-support.md):
 
@@ -224,7 +225,7 @@ One visible difference:
 |---|---|
 | `0.1.2` | Turning on "stream suggestion frames" has no effect: the suggestion still appears in one piece, because that generation does not expose the generation start/end edge. Everything else works as described |
 
-The per-cell verification ledger (14 generations x 5 faces, including which faces cannot be judged on this machine) is in [docs/verification.md](docs/verification.md) (Chinese).
+The per-cell verification ledger (17 generations x 5 faces, including which faces cannot be judged on this machine) is in [docs/verification.md](docs/verification.md) (Chinese).
 
 ## Known limitations
 

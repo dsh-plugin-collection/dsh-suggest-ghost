@@ -570,6 +570,47 @@ export const KERNEL_GENERATIONS: readonly KernelGeneration[] = [
       '本代是 **alpha**（registry 的 `alpha` 通道）：**不构成对 0.4.0 正式版的承诺**，' +
       '正式版发布后要另登一条重跑才有结论。',
   },
+  {
+    // Gitea #241 五续（2026-12-30）：用户把宿主重启到 0.4.0-rc.2 后登记。
+    //
+    // 声明面**不需要再动**：#254 之后 engines / peer 都由本表推导（`./declaration.ts`），
+    // 0.4 段的条款是 `>=0.4.0-alpha.1 <0.5.0-0`，同段折叠取下界最低的那条 ⇒ 加一行
+    // 0.4.0-rc.2 折叠后**逐字不变**（`sync-declaration.ts` 跑出来与现状相同）。
+    // 用 rc.2 自己的 `evaluatePluginCompatibility` 实测判 MET（对 `0.5.0-alpha.1` 才报 unmet）。
+    //
+    // ⚠️ 树是 2026-12-30 现场 `npm install` 出来的（照 rc.1 那棵的依赖清单，
+    // 11 个包逐个钉 0.4.0-rc.2，树根留 `.xk-pinned`）。安装期同样有 EBADENGINE
+    // （dsh@0.4.0-rc.2 要 node ^24.22.3 || >=26.13.1，本机 v24.22.0），只 warn、树装全。
+    // 与 alpha.1 不同，这棵树的 cordis / cosmokit / schemastery 是**正式版**
+    // （4.3.0 / 1.11.0 / 3.21.0），§31.4 第 2 条那条安装面告警在这里不成立。
+    id: '0.4.0-rc.2',
+    ceiling: '0.5.0-0',
+    bootModel: 'app-boot',
+    hasAppBoot: true,
+    hasDshBase: true,
+    observedEntries: 392,
+    notes:
+      '2026-12-30 现场安装并逐包核对：`@deepseek-ai` 共 392 项，其中 **381 个 `dsh*` 包全部为 ' +
+      '0.4.0-rc.2，混版 0**；非 dsh 的 11 项里 cordis **4.3.0** / cosmokit **1.11.0** / ' +
+      'schemastery **3.21.0** 都是正式版（alpha.1 那棵走的是 alpha 线，见上条的告警）。' +
+      '`dsh` 与 `dsh-app-boot` 两个被测包**均为 0.4.0-rc.2**，`.bin/dsh` 软链在位。' +
+      '本代 dsh-app-boot **有** `evaluatePluginCompatibility`（`lib/index.js:1458`）且**有** ' +
+      '`unmetRequirements`（`:1426` 定义、`:1461` 调用）⇒ 准入口径是 `engines.dsh` 单独决定。' +
+      '**四个探针与 alpha.1 同形、与 rc.4 相比坐标位移**（2026-12-30 实测）：' +
+      '① `dsh-settings/lib/types/index.d.ts` 与 rc.1 的那份 **diff 为空**' +
+      '（SettingsForms `:62`、六个实例方法 `:80/:93/:98/:104/:110/:116`，无 register）；' +
+      '② `dsh-session-projection/lib/index.js` 的 `register` 在 `:88`、' +
+      '`Object.assign(dispose, {then,catch,finally})` 在 `:102`——与 alpha.1 同坐标，' +
+      '相对 rc.4 的 `:100`/`:114` **上移 12 行**，取证别照抄旧行号；' +
+      '③ `SessionOrigin` 仍是三值 `\'subagent\' | \'side\' | \'rewind\'`' +
+      '（`dsh-session/lib/types/types.d.ts:117`），`dsh-session` 的 exports 仍是 ' +
+      '`.` / `./types` / `./src/*` / `./package.json`；' +
+      '④ `dsh-api-remotes/lib/client.js` 的 `models/catalog` 计数 1、旧名计数 0，' +
+      '但该条目的 sourceLocation 从 `models.ts:144` 移到 **`models.ts:153`**（service 仍 `modelController`）。' +
+      '⇒ 形状全同、坐标按本代重写；`kernel-compat.ts` 的 rc.2 四格照 alpha.1 抄、只换树路径与行号。' +
+      '本代是 **rc**（registry 的 `latest` 与 `next` 都是它；`alpha` 通道已指向 0.4.1-alpha.1）：' +
+      '**不构成对 0.4.0 正式版的承诺**，正式版发布后要另登一条重跑才有结论。',
+  },
 ];
 
 /** 只要 id 的纯字符串数组（顺序与 KERNEL_GENERATIONS 一致，供 --versions 校验与遍历用）。 */
