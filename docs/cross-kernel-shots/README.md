@@ -10,6 +10,7 @@
 | `<代次>-namespace.png` | 修复前对照：同样操作、同样输入框，但**什么都没有**（建议推不到浏览器） |
 | `<代次>-ui-ghost.png` | **逐代登记时的 UI 面证据**（`scripts/cross-kernel/gui-round.ts`，`--shot` 的默认命名）：真沙箱实例 + 真 Chromium + 真模型回合，判据是 composer 区域里 `shown=true` 且正文非空。已有 `0.3.0-rc.1` … `0.4.0-alpha.1` 六张；逐代读数见 `../verification.md` 的表与 `../scripts/cross-kernel/FINDINGS.md` 各 § |
 | `0.1.1-rc.2-FAIL.png` | 0.1.1 挂载失败页：`pending (waiting for service: remote.settings)` |
+| `<代次>-ghost-{PASS,FAIL}.png` / `<代次>-settings-{PASS,FAIL}.png` | **UI 矩阵进仓证据**（`npm run verify:ui -- --evidence docs/cross-kernel-shots`，Gitea #269）：每代两张（幽灵面 / 设置卡面），后缀 = `rowVerdict` 结论；通过项与失败项成对落仓。清单（sha256 / 字节数 / 读数）在同目录 `ui-matrix-manifest.json` |
 
 ## 0.1.1-rc.2 已从支持列表删除（2026-10-26）
 
@@ -233,3 +234,14 @@ node scripts/cross-kernel/volatile-evidence.ts --home ~/dsh-sbx-xk-0222 --gen 0.
 
 判据口径不变：`#dsh-suggest-ghost-overlay` 要 `data-shown=1` **且** `display!=none` **且**文本非空；
 截图裁 `[data-input-scroll]` 外扩 20~30px。宿主日志切片存在 `/tmp/xk-0222-gui-round.log`（本轮三次启动全量）。
+
+## UI 矩阵入口（Gitea #269）
+
+`npm run verify:ui`（= `scripts/ui-matrix/run.ts`）把「逐代手跑 gui-round」收成一条命令：
+逐代起沙箱（dev-sandbox 建 home → `prune-bundles --tree` → 注入模型路由 → 等日志最后一条
+`dsh web:` URL），shell 现有 `scripts/cross-kernel/gui-round.ts` 并解析它的 verdict JSON
+（**聚合而不重写**，gui-round 单代行为不变），补设置卡截图与 console 账目
+（`scripts/ui-matrix/capture.ts`），落 `.verify/ui-matrix/{matrix.json,matrix.html}`。
+退出码 0 全绿 / 1 有红 / 2 有未判定；结论单点 `rowVerdict`（三处同源）。
+`--evidence DIR` 时通过项与失败项成对落仓（文件名带 -PASS/-FAIL）。
+判据、读数与踩坑见 `scripts/cross-kernel/FINDINGS.md` §36。

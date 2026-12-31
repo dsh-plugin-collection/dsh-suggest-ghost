@@ -35,6 +35,13 @@
  *   - 空格要写成 `_`。
  * 本脚本实测踩过：直接比对未还原的串，会把「徽章写对了」判成红，然后诱使人去改徽章。
  *
+ * ## 判据为什么是 `export` 的（Gitea #271）
+ *
+ * `scripts/check-release.ts` 也要看同一件事（台账一致性聚合里的一条），但**不该再写
+ * 一份**：转义还原那三行是最容易写错、也最不容易被肉眼发现的部分。所以判据抽成
+ * {@link readmeBadgeVerdicts}，本文件与 check-release 共用；直接跑本文件时它照旧打印
+ * 逐条 ✓/✗ 并以退出码表态。
+ *
  * 用法：node --experimental-strip-types scripts/readme-badge-smoke.ts
  */
 import assert from 'node:assert/strict';
@@ -47,22 +54,6 @@ import { KERNEL_GENERATIONS } from './cross-kernel/generations.ts';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
-let failed = 0;
-const run = (name, fn) => {
-  try {
-    fn();
-    console.log(`  ✓ ${name}`);
-  } catch (error) {
-    failed += 1;
-    console.error(`  ✗ ${name}\n      ${String(error.message).split('\n').slice(0, 6).join('\n      ')}`);
-  }
-};
-
-const pkg = JSON.parse(read('package.json'));
-
-/** 两份语言必须同判：改中文忘英文等于只修一半。 */
-const READMES = ['README.md', 'README.en.md'];
-
 /**
  * 从徽章 URL 段还原出人眼看得到的文本。
  *
@@ -70,36 +61,93 @@ const READMES = ['README.md', 'README.en.md'];
  * 最后 `--` → `-`。若先把 `--` 换成 `-`，`decodeURIComponent` 就再也分不清
  * 「原本的 `--`」与「编码后的 `_`」，判定会漂。
  */
-const decodeBadge = (raw) => decodeURIComponent(raw).replace(/_/g, ' ').replace(/--/g, '-');
+export const decodeBadge = (raw) => decodeURIComponent(raw).replace(/_/g, ' ').replace(/--/g, '-');
 
-run('两份 README 的 version 徽章等于 package.json 的 version', () => {
-  for (const file of READMES) {
-    assert.ok(existsSync(join(root, file)), `${file} 不存在，本项看守找不到对象`);
-    const found = /badge\/version-(.+?)-[0-9A-Fa-f]{6}\)/.exec(read(file));
-    assert.ok(found, `${file} 里没有 version 徽章：读者据此判断新旧，删掉要一并说明去向`);
-    assert.equal(
-      decodeBadge(found[1]),
-      pkg.version,
-      `${file} 的版本徽章停在 ${decodeBadge(found[1])}，package.json 已是 ${pkg.version}`,
-    );
-  }
-});
+/** 两份语言必须同判：改中文忘英文等于只修一半。 */
+export const READMES = ['README.md', 'README.en.md'];
 
-run('两份 README 的 DSH 徽章范围等于代次台账的首末代次', () => {
+/** 一条判定结果。`ok` 为假时 `message` 是给人看的那句话。 */
+export interface BadgeVerdict {
+  /** 哪份文件的哪枚徽章。 */
+  name: string;
+  ok: boolean;
+  message: string;
+}
+
+/**
+ * 两枚徽章 × 两份 README = 四条判定。纯函数式的收集：不抛、不打印、不 `process.exit`，
+ * 由调用方决定怎么呈现（本文件打印 ✓/✗；check-release 汇总成一张表）。
+ */
+export function readmeBadgeVerdicts(): BadgeVerdict[] {
+  const out: BadgeVerdict[] = [];
+  const pkg = JSON.parse(read('package.json'));
+
   const ids = KERNEL_GENERATIONS.map((generation) => generation.id);
   const lower = ids[0];
   const upper = ids[ids.length - 1];
-  assert.ok(lower && upper, '代次台账为空，本项看守需要它作为唯一来源');
 
   for (const file of READMES) {
-    const found = /Harness-(.+?)-[0-9A-Fa-f]{6}\)/.exec(read(file));
-    assert.ok(found, `${file} 里没有 DSH 徽章：它曾是唯一能一眼看出兼容范围的字段`);
-    assert.equal(
-      decodeBadge(found[1]),
-      `${lower} → ${upper}`,
-      `${file} 的 DSH 徽章写的是 ${decodeBadge(found[1])}，代次台账的实到范围是 ${lower} → ${upper}`,
-    );
-  }
-});
+    if (!existsSync(join(root, file))) {
+      out.push({ name: `${file} 存在`, ok: false, message: `${file} 不存在，本项看守找不到对象` });
+      continue;
+    }
+    const text = read(file);
 
-process.exitCode = failed === 0 ? 0 : 1;
+    // ① version 徽章
+    const versionHit = /badge\/version-(.+?)-[0-9A-Fa-f]{6}\)/.exec(text);
+    if (versionHit === null) {
+      out.push({
+        name: `${file} version 徽章`,
+        ok: false,
+        message: `${file} 里没有 version 徽章：读者据此判断新旧，删掉要一并说明去向`,
+      });
+    } else {
+      const actual = decodeBadge(versionHit[1]);
+      out.push({
+        name: `${file} version 徽章`,
+        ok: actual === pkg.version,
+        message: `${file} 的版本徽章停在 ${actual}，package.json 已是 ${pkg.version}`,
+      });
+    }
+
+    // ② DSH 徽章的代次范围
+    const harnessHit = /Harness-(.+?)-[0-9A-Fa-f]{6}\)/.exec(text);
+    if (harnessHit === null) {
+      out.push({
+        name: `${file} DSH 徽章`,
+        ok: false,
+        message: `${file} 里没有 DSH 徽章：它曾是唯一能一眼看出兼容范围的字段`,
+      });
+    } else {
+      const actual = decodeBadge(harnessHit[1]);
+      const expected = `${lower} → ${upper}`;
+      out.push({
+        name: `${file} DSH 徽章`,
+        ok: actual === expected,
+        message: `${file} 的 DSH 徽章写的是 ${actual}，代次台账的实到范围是 ${expected}`,
+      });
+    }
+  }
+
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// CLI：直接跑本文件时的形态（test:smoke 链尾那一段）
+// ---------------------------------------------------------------------------
+
+const invokedDirectly = process.argv[1] !== undefined
+  && import.meta.url === `file://${process.argv[1]}`;
+
+if (invokedDirectly) {
+  let failed = 0;
+  for (const verdict of readmeBadgeVerdicts()) {
+    if (verdict.ok) {
+      console.log(`  ✓ ${verdict.name}`);
+    } else {
+      failed += 1;
+      console.error(`  ✗ ${verdict.name}\n      ${verdict.message}`);
+    }
+  }
+  process.exitCode = failed === 0 ? 0 : 1;
+}

@@ -38,6 +38,29 @@ node --experimental-strip-types scripts/<名字>-smoke.ts
 
 ---
 
+## 发版前跑这两个
+
+```bash
+npm run check:release  # 台账一致性：代次表 / README 徽章 / docs 的「N 个代次」/ CHANGELOG 中英条数 / engines.dsh
+npm run verify:all     # 七组闸总跑：声明面 → 方向闸 → 探针格表 → 四面 → 单测冒烟 → 台账纪律 → 徽章
+```
+
+分工是**成本**：`check:release` 只读文件、秒级，所以它在 CI 里（`.gitea/workflows/ci.yml` 第 4 步），
+每条 PR 都跑；`verify:all` 要起内核与浏览器（四面 + 97 段冒烟链，分钟级），所以**不进 CI**，
+发版前手动跑，或者用 `--steps` 挑子集：
+
+```bash
+npm run verify:all -- --steps gates      # 只跑四面
+npm run verify:all -- --steps ui         # 显式开 UI 矩阵（默认不跑，17 代 × 真浏览器）
+npm run verify:all -- --list             # 先看有哪些组、各守什么
+```
+
+两条都会把「今天判不了」的面如实报出来而不是抹平：`verify:all` 每条命令带自己的退出码基线
+（例如 `type-surface` 的 7 代 TS2742 是主线上既有），比基线差才判红，摘要表末尾单列一栏
+既有未判定。详见 `scripts/verify-all.ts` 的头注释。
+
+---
+
 ## 测试是准入条件，不是加分项
 
 改行为需要**先红后绿**的判据：

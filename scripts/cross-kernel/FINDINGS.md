@@ -3162,3 +3162,167 @@ dsh-later `run-tests.ts` 的裁剪移植（单 pattern、无 `--require-no-skip`
   上界 / 淘汰计数 / 可复位，不复现 4100 条掉崖。
 - **两份同义实现的行为等价**（`namespaceRowsOf` ↔ `pickNamespaceRow`）仍归形状闸 F 组：
   两个单测各钉自己那一半，等价性靠闸。
+
+## 35. 命令面收口：`verify:all` 与 `check:release`，以及"基线"这个概念为什么必须按命令而不是按组（2026-12-31，Gitea #271）
+
+### 35.1 病
+
+发版前要跑哪些闸，此前**没有任何一处能机械核对**：入口散在 package.json 的 17 个
+scripts、`docs/verification.md` 的「复跑」小节、以及各人的肌肉记忆里。于是"跑过"全凭记得，
+而记得的东西会漏（#178 与 #90 都是这么漏的，见 `chain-coverage-smoke.ts` 的头注释）。
+
+第二类病更隐蔽：**台账互相引用却没人核对**。代次表（`generations.ts`）是事实来源，
+而它的副本散在四处 —— README ×2 的徽章、`docs/verification.md` 的逐格表与标题、
+`docs/README.md` 与 `docs/cross-kernel-support.en.md` 的"N 代"字样、CHANGELOG 的中英两条半。
+2026-12-29 那对双徽章漂移（`readme-badge-smoke` 的出生证明）就是这类病的一例。
+
+### 35.2 药
+
+- `scripts/verify-all.ts`（`npm run verify:all`）：七组闸按依赖顺序串成一条，
+  **跑完再报** —— 收齐每条命令的退出码与判据摘要，末尾一张表。
+- `scripts/check-release.ts`（`npm run check:release`）：台账一致性的秒级子集，
+  进 CI 第 4 步。`verify:all` 不进 CI，理由是成本：四面（`verify:kernels` 33s +
+  `type-surface` 68s）加 98 段冒烟链（~3min）是分钟级的，每条 PR 跑不起。
+- `scripts/readme-badge-smoke.ts` 的判据抽成导出的 `readmeBadgeVerdicts()`，
+  由 `check:release` 复用 —— shields 那三条转义还原是最容易写错、也最不容易被肉眼
+  发现的部分，抄第二份就是抄两份 bug 的机会。
+
+### 35.3 三条设计约束，各对应一次实测
+
+**① 基线按命令记，不按组记。** 第一版把"四面"当成一组、给组一个基线，写完就发现说不通：
+四面的今天实测退出码是 `2 / 2 / 1 / 0`（`verify:kernels` 与 `gate-matrix` 因
+`0.1.2-rc.1` / `0.1.5-rc.3` 不导出 `evaluatePluginCompatibility` 而退 2；`type-surface`
+因 7 代 TS2742 退 1；`overlay-slot` 退 0）。取组内最差 ⇒ 基线 2 ⇒ `overlay-slot` 哪天
+从 0 变成 1（某代不再提供那个槽）**恰好被淹没**，而它正是这一组里唯一"本该一直是 0"的那面。
+⇒ 改成每条命令自带 `baseline` 与 `why`，摘要表把 `why` 也打出来。
+
+**② 红即停停在同一条命令内部，不停整轮。** 第一版让整轮在第一道红处 `process.exit(1)`，
+用起来立刻难受：修完第一道再跑一遍才知道后面还有几道红。现在的口径是"同组内前一条红了
+就跳过同组余下的"（它们建立在同一个前提上），组与组之间照跑。
+
+**③ 缺失的 npm 键记 `SKIPPED(missing)`，不判红。** #270 的 `test:unit` 与本 PR 并行，
+谁先合不确定。把未合入的键判红＝把自己的绿绑在别人的合入顺序上；判 SKIPPED＝既不说谎
+也不挡路。代价写进摘要表：SKIPPED 单列一格，**不是通过**。实测过两条路：摘掉
+`test:unit` 键 ⇒ `跳过 1` + `EXIT 0`；键在 ⇒ `PASS` + `179 用例`。
+
+### 35.4 "比基线好"也要报
+
+`IMPROVED` 不判红，但点名要求把基线收紧。理由是本仓现成的反例：`typecheck:scripts`
+的错误条数挂了很多轮没人问"是不是可以少了"，一个不再被挑战的常量就会变成事实上的
+豁免。`decide()` 因此是**纯函数**并带 `--self-test` 六条注入 —— 判定坏了在汇总表里
+长得与"全绿"一样，那正是自证要挡的。
+
+### 35.5 验证读数（2026-12-31，17 代台账）
+
+| 跑什么 | 读数 |
+|---|---|
+| `npm run verify:all` | **EXIT 0**；14 条命令：11 PASS / 3 BASELINE / 0 红 / 0 跳过 |
+| `npm run verify:all -- --steps shape,gates` | EXIT 0；只跑 6 条（shape 2 + gates 4） |
+| `npm run verify:all -- --self-test` | 6 条注入全部符合预期；把其中一条的期望写错 ⇒ EXIT 1 |
+| `npm run check:release` | **EXIT 0**；13 条判据全绿 |
+| 证伪：删 `docs/verification.md` 一行 | EXIT 1，报「第 13 项起不同：台账 `0.3.0-rc.3` vs 文档 `0.3.0-rc.4`（文档第 35 行）」 |
+| 证伪：README 徽章改回旧代次 | EXIT 1，报「写的是 `0.1.2-rc.1 → 0.2.2-rc.5`，台账实到 `0.1.2-rc.1 → 0.4.0-rc.2`」 |
+| 证伪：badge 组里制造真红 | EXIT 1（`readme-badge-smoke` exit 1 / 基线 0 ⇒ RED） |
+| `typecheck:scripts` | 我的三个文件 **0 错**；全仓 2810 条（#270 合入后基线 2808，本轮 +0） |
+
+### 35.6 顺手修掉的三处漂移（`check:release` 第一天就抓到）
+
+- `docs/README.md` 的索引句写「9 代 × 5 面」—— 台账已是 17 代。
+- `docs/verification.md` 复跑段的注释写「十六代回归」。
+- `docs/cross-kernel-support.en.md` 开篇写「16 generations x 5 faces」。
+
+三处都是**同一类**：改代次表的人不会想到去改一行散文或一行 shell 注释。
+`check:release` 把这三处纳入判据（含中文数字「十六代」的解析），下次再漂就红。
+
+### 35.7 没做的
+
+- **`verify:all` 不进 CI**：成本差是唯一的理由，不是"它不重要"。CI 里跑
+  `check:release`（只读文件、秒级），`verify:all` 留发版前手动或 `--steps` 挑子集。
+- **不自动收紧基线**：`IMPROVED` 只点名。自动把基线写成实测值会让"变好"这件事
+  无声发生，而基线变动本身值得被人看一眼（例如 `type-surface` 的 TS2742 若哪天清了，
+  那是一次真实的依赖树收敛，不该只在日志里闪一下）。
+- **`GRANDFATHERED` 名单不做历史补齐**：0.13.0 / 0.13.0-beta.0 / 0.14.0 三版的中英
+  条数本就不等（英文半是发布摘要而非逐条对译）。补齐要重写三整节，收益低于成本，
+  于是登记理由而不是改史。名单里的键若消失 ⇒ 也红（空转条目 = 给未来开的后门）。
+
+---
+
+
+
+## 36. UI 面矩阵：把「逐代手跑 gui-round」收成一条命令（2026-12-31，Gitea #269）
+
+### 36.1 入口与形状
+
+`npm run verify:ui`（= `scripts/ui-matrix/run.ts`，`--versions a,b` / `--out DIR` /
+`--evidence DIR` / `--versions-root DIR`）。形状照 sibling 仓 `dsh-later/scripts/ui-matrix/`
+的**判据思想**移植，不是整文件抄：那边实例自己软链版本树，这边编排仓内已有的
+`dev-sandbox.ts` + `prune-bundles.ts`。三个文件的分工：
+
+- `instance.ts` —— 逐代起沙箱：杀残留 → dev-sandbox 建 home → prune-bundles 裁到被测树 →
+  `injectModelRouting()`（§30.4 / §32.4 第 3 条：provider 块的**声明方**与
+  `suggest-ghost` / `agent-default-model` 的**引用方**一起钉）→ 8443 代理体检 →
+  杀首启 → 正式启 → 等日志里**最后一条** `dsh web:` URL+token（坑④：日志追加写，
+  一次运行里先后两个实例；token 含 `-` `_`，截断得 401 而 401 页渲染正常）。
+- `capture.ts` —— 设置卡截图 + console 账目（chrome 走 `scripts/lib/chrome-bin.ts`，
+  坑②）。插件页三代三种形状（0.3 线整页内联列表 / 0.4 线列表+详情 pane、卡收在
+  「展开其余 N 项」里），故判卡走三级：正文命中 → 搜索框过滤点行 → 展开其余项。
+- `run.ts` —— 遍历 `generations.ts` 的 `GENERATION_IDS`（或 `--versions`），逐代 shell
+  `scripts/cross-kernel/gui-round.ts` 并解析它的 verdict JSON（**聚合而不重写**；
+  gui-round 单代行为一字未动），汇成 matrix.json / matrix.html。
+
+判据（结构性，无像素阈值）：幽灵 overlay `data-shown=1` 且 `display≠none` 且文本非空；
+设置卡打开（gui-round 的 `cardShown` 与 capture 的 `cardSeen` 取或，见 §36.3 第 4 条）；
+控制台零错误（`KNOWN_CONSOLE_ERRORS` 白名单，照 dsh-later 的 rowVerdict 口径）。
+结论单点 `rowVerdict(row)`：matrix.json / matrix.html / 退出码三处都读它；
+退出码 0 全绿 / 1 有红 / 2 有未判定（实例起不来、代次不在表里、verdict 解析失败 ⇒ 未判定，
+不记在代次账上）。产物默认 `.verify/ui-matrix/`（已进 .gitignore）；`--evidence DIR` 时
+通过项与失败项**成对**落仓（`<代次>-ghost-{PASS,FAIL}.png` / `<代次>-settings-…`）+
+`ui-matrix-manifest.json`（sha256 / 字节数 / 读数）。
+
+CI：`.gitea/workflows/kernels-ui.yml` 只跑三个代次 —— `0.1.2-rc.1`（代次表最老声明代）、
+`0.4.0-alpha.1`（当代之前最近一张有 UI 截图的代）、`0.4.0-rc.2`（当代）；chromium
+provisioning 复用 ci.yml 第 2.5 步同一段；形态沿用 ci.yml 的 dsh-runner + 手写 clone。
+全 17 代留本地。
+
+### 36.2 本轮读数（2026-12-31）
+
+| 命令 | 读数 |
+|---|---|
+| `npm run verify:ui -- --versions 0.3.0-rc.4,0.4.0-rc.2` | **exit 0**；两行全 PASS：rc.4 幽灵 18 字符（`列一下常用的 worktree 命令`）/ 设置卡 nav 命中；rc.2 幽灵 21 字符（`演示一下新建 worktree 的完整流程`）/ 设置卡走 capture 的 expand 路径；控制台错误 0 / 0、警告 0 / 0；模型路由注入=是、改引用=是（agent-default-model 钉到 qwen4-local）、未声明引用=无 |
+| 反证：删沙箱 patch 里的 qwen4-local provider 块后重启再跑 | 该行 **FAIL**、`suggestion generated = 0`（⇒ instance.ts 的注入真的在做事，不是碰巧绿） |
+| `npm run test:smoke` | exit 0（链跑到末段 readme-badge） |
+| 截图 | `.verify/ui-matrix/{0.3.0-rc.4,0.4.0-rc.2}-{ghost,settings}.png`；矩阵页 `.verify/ui-matrix/matrix.html` |
+
+### 36.3 本轮踩的坑（都不是插件缺陷，但都先把矩阵读成红）
+
+1. **dev-sandbox 的端口占用检查把 `port: 8443` 也算进去**：live patch 的 qwen4-proxy 条目
+   声明 8443，而活宿主正占着它 ⇒ `副本里这些端口已被占用：8443` 直接 die。处置：instance.ts
+   给 dev-sandbox 加 `--rewrite 'port: 8443=port: 9343'`（改到的数无所谓——prune-bundles
+   随后就把 qwen4-proxy 条目裁掉，代理是借活宿主的）。
+2. **picker 看不见点目录里的工作区**：首版给 gui-round 传 `--ws <home>/ws`（在 `.verify/`
+   下），选择器的目录树不列点目录 ⇒ 找不到行 ⇒ composer 停在「Choose workspace」⇒ 三轮
+   问题全打进空气（`aeAria:"Choose workspace"` / `draft:0`，而 submit 读数还报
+   `submitted:true, how:"enter"` —— draft 为 0 时的假阳性）。处置：**不传 --ws**，用
+   gui-round 默认的 `~/xk-probe-ws`（七代实测跑通的那条路）。
+3. **会话默认模型必须钉**：活宿主 12-30 之后把 `agent-default-model` 改成
+   qoder-route/dfmodel，沙箱继承 ⇒ 新会话模型选择器空着（「请选择模型」）⇒ 回车与发送钮
+   都空转（submit `neither` / `draftLeft` 原样）⇒ 没有回合 ⇒ 没有幽灵。12-30 那轮 PASS 的
+   截图（`docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`）里选择器钉着
+   「Qwen4-35B-A3B 无审查 (本地双4090)」——那就是当时人工钉过的痕迹。处置：
+   `injectModelRouting` 把 `agent-default-model` 与 `suggest-ghost` 一起钉到
+   qwen4-local / qwen4-35b-a3b-uncensored。
+4. **0.4 的插件页是列表 + 详情 pane**：本插件的卡收在「展开其余 9 项」里 ⇒ gui-round 的
+   正文判读误判 `cardShown=false`（0.4.0-rc.2 实测），而 0.3 线的整页内联列表能命中。
+   处置：capture.ts 三级判卡（正文 → 搜索框过滤点行 → 展开其余项），rowVerdict 取两边之或；
+   哪边看见的写进 bits（`设置卡：开（capture）`）。
+5. **submit 读数两个方向都不可信（§29.4 再确认）**：本轮 rc.4 / rc.2 的 submit 全是
+   `neither` 且幽灵确实没出（draft 真没发出去）；而 §29.4 那轮是 `neither` 但幽灵出了。
+   ⇒ submit 只留痕进 matrix.json（`submitTrace`），判据只看 ghost / 设置卡 / console。
+
+### 36.4 未判定
+
+- **全 17 代没跑**：本轮只验了两代（任务书的验证面）。17 代全量留本地一条命令，未在本轮执行。
+- **CI 的 kernels-ui.yml 没在 runner 上跑过**：workflow 新加，首跑待排期（每周一 03:41 UTC /
+  手动 dispatch）。runner 上 `~/dsh-versions` 三代树在位（本机即 runner），但 8443 代理与
+  chrome provisioning 的首跑读数还没有。
+- **设置写面**仍按 §26.7 / §32.5 的口径未判定，矩阵不覆盖它。

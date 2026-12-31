@@ -1,9 +1,13 @@
-# CI 门禁：`npm test`（= `npm run build && npm run test:smoke`）。
+# CI 门禁：`npm test`（= `npm run build && npm run test:smoke`）+ `npm run check:release`。
 #
 # 闭合两条工单的「结构性尾巴」：
 #   · #178「没有 test 脚本、没有 CI」—— test 脚本进 package.json，本文件进 .gitea/workflows/；
 #   · #233「test:smoke 不先 build，旧产物照样 exit 0」—— test 脚本把 build 放在链首，
 #     CI 跑的就是这条链，绿必然对应刚从 src 产出的 lib/。
+#
+# 第 4 步 `check:release`（Gitea #271）是**台账一致性**闸：代次表 / README 徽章 /
+# docs 里的「N 个代次」/ CHANGELOG 中英条数 / engines.dsh 五处互相对齐。它只读文件，
+# 所以进 CI；同族的 `verify:all`（七组闸全跑）要起内核与浏览器，留在发版前手动跑。
 #
 # 语法参照 dsh-gitea-dispatch/.gitea/workflows/ci.yml（同实例上**唯一被跑绿过**的形态：
 # dsh-runner 标签 + 手写 clone + github.token，2026-12-22 仍有 success run）。
@@ -238,3 +242,14 @@ jobs:
 
       - name: 3. npm test（build 先行 ⇒ 冒烟跑在刚产出的 lib/ 上，#233 在此闭合）
         run: npm test
+
+      - name: 4. check:release（发版台账一致性；只读文件，秒级）
+        # Gitea #271。这一步进 CI 而 `verify:all` 不进的**理由就是成本差**：
+        #   · check:release 只读 CHANGELOG / README ×2 / docs/verification.md /
+        #     package.json，不装内核、不起浏览器 ⇒ 秒级，每条 PR 都跑得起；
+        #   · verify:all 要跑四面（verify:kernels 33s + type-surface 68s）与
+        #     test:smoke 全链（~3min）⇒ 发版前跑，不进每条 PR。
+        # 它守的是「台账互相引用却没人核对」那一类漂：代次表加了人、README 徽章
+        # 与 docs 里的「N 个代次」没跟着改、CHANGELOG 英文半漏条。2026-12-29 那对
+        # 双徽章漂移（readme-badge-smoke 的出生证明）就是本步要拦的形状。
+        run: npm run check:release

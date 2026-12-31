@@ -87,6 +87,8 @@
     "preview": "node --experimental-strip-types scripts/preview-card.ts",
     "replay": "node --experimental-strip-types scripts/replay-history.ts",
     "check:loop": "export NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--experimental-strip-types\" && node scripts/gitignore-check.ts && node scripts/artifact-freshness.ts && node scripts/commit-msg-gate.ts --range origin/main..HEAD",
+    "check:release": "node --experimental-strip-types scripts/check-release.ts",
+    "verify:all": "node --experimental-strip-types scripts/verify-all.ts",
     "verify:kernels": "node --experimental-strip-types scripts/verify-across-kernels.ts --no-install --kernel-root ~/dsh-versions",
     "verify:overlay-slot": "node --experimental-strip-types scripts/cross-kernel/overlay-slot.ts",
     "verify:register-shape": "node --experimental-strip-types scripts/cross-kernel/projection-register-shape.ts --tree ~/dsh-versions/0.2.2-alpha.2",
