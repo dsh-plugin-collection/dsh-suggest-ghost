@@ -166,7 +166,9 @@ const GROUPS: Group[] = [
     title: '⑥ 台账与提交纪律',
     why: 'artifact-freshness + commit-msg-gate --range origin/main..HEAD + gitignore-check',
     steps: [
-      { label: 'artifact-freshness', run: exec('scripts/artifact-freshness.ts') },
+      // 带 --strict：不带它时本脚本恒退 0（只打印信息），放进总闸就是一格装饰。
+      // `check:loop` 用的是不带的那个形态 —— 那里要的是看一眼，这里是判得出红。
+      { label: 'artifact-freshness --strict', run: exec('scripts/artifact-freshness.ts', '--strict') },
       { label: 'commit-msg-gate --range origin/main..HEAD', run: exec('scripts/commit-msg-gate.ts', '--range', 'origin/main..HEAD') },
       { label: 'gitignore-check', run: exec('scripts/gitignore-check.ts') },
     ],
