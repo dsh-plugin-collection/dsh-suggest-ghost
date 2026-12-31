@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-31
+
 ### 新增
 
 - **发版命令面收口：`npm run verify:all` 与 `npm run check:release`**（Gitea #271）。二十几道闸的
