@@ -6,6 +6,21 @@ All notable changes to this project will be documented in this file.
 
 ### 新增
 
+- **纯函数单测层：`tests/` + `scripts/run-tests.ts`**（Gitea #270）。`npm test` 从
+  「build + 冒烟链」变成「build + 单测 + 冒烟链」：新增的 `test:unit` 把 `tests/*.test.ts`
+  展开成显式列表喂 `node --test`，口径移植 sibling 仓 dsh-later 的 `run-tests.ts`，三条
+  反空跑断言都在——glob 零匹配 ⇒ throw 不启动；传播子进程退出码；从 stdout 解析 pass
+  计数，exit 0 而 pass=0 也判红。三条各配一条注入用例证明可证伪（照
+  `kernel-compat-shape-smoke --self-test` 的风格，落在 `tests/run-tests.test.ts`）。
+  第一批 **10 个文件 / 179 个用例**，只覆盖纯函数与历史误读点：sanitize（密钥形状、
+  词边界截断、回显窗口）、text-match（五条归一化正则、FNV 黄金向量、缓存淘汰上界）、
+  hotness（cap/evict/snapshot-memo——含 `-∞` 的 NaN 陷阱与饱和回退的死锁豁免）、
+  completion-gate（融合信号归属：上游 arm 时已中止，timer 照样到点）、keyspec（仲裁
+  优先级与安全键判据）、audience-scope（SessionOrigin 枚举的放行方向与 rewind 格）、
+  live-settings（白名单提炼与 allowEmpty 的两值语义）、kernel-compat（探针格表与
+  `GENERATION_IDS` 逐项相等）、chrome-bin（revision 数字段序：999 不得排在 1248 后）。
+  **98 段冒烟链不逐段配孪生**；需要内核或浏览器的断言留在冒烟与 e2e。变异检验：
+  `evictionTier` 的 `>=` 改 `>` 恰好红一条用例（边界格），恢复后全绿。
 - **内核 `0.4.0-rc.2` 登记进代次表**（Gitea #241 五续，2026-12-30）。宿主把 `latest` 与 `next`
   都指到了 rc.2；声明面**不需要再动**——#254 之后 engines / peer 都由代次表推导，0.4 段的条款
   是同段折叠取最低下界，加一行 rc.2 折叠后逐字不变（`sync-declaration.ts` 跑出来与现状相同）。
@@ -43,6 +58,7 @@ All notable changes to this project will be documented in this file.
 
 ### English
 
+- **A unit-test layer for the pure functions** (Gitea #270): `npm test` is now build + unit + smoke. `scripts/run-tests.ts` expands `tests/*.test.ts` into an explicit file list for `node --test`, porting dsh-later's three anti-vacuous-run assertions (zero-match throws before spawning, the child exit code propagates, the pass count is parsed from stdout — each proven falsifiable by an injection case). First batch: 10 files / 179 cases over sanitize, text-match, hotness, completion-gate, keyspec, audience-scope, live-settings, kernel-compat and chrome-bin; no twin is added to the 98-segment smoke chain. Mutation check: `>=`→`>` in `evictionTier` reddens exactly one case.
 - **Kernel `0.4.0-rc.2` registered** (Gitea #241, fifth continuation): the derived declaration is unchanged (same-tuple folding), the four faces rerun green 17 / 0 / 0, and the GUI face passes with a real screenshot.
 - **The 19 hardcoded `chromium-1248` paths now resolve from the browser cache** (`scripts/lib/chrome-bin.ts`): `CHROME_BIN` first, else the highest-revision `chromium-<n>` under `~/.cache/ms-playwright`, so a cache upgrade no longer breaks `gui-round` or the smoke chain.
 

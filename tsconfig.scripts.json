@@ -18,6 +18,7 @@
   },
   "include": [
     "scripts/**/*.ts",
+    "tests/**/*.ts",
     "build.ts",
     ".github/extract-notes.ts"
   ]

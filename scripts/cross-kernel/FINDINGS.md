@@ -3113,3 +3113,52 @@ ENOENT 好读。
   playwright 兜底），Node 侧解析口只是把同一条优先序带进本地跑。
 - `scripts/` 里其余硬编码路径（`/usr/bin/google-chrome` 等候选）不动：它们是**候选**，
   不是默认值，ENOENT 风险由解析口兜住。
+
+---
+
+## 34. 纯函数单测层：抓到了什么、没抓到什么（2026-12-31，Gitea #270）
+
+### 34.1 做了什么
+
+`npm test` = build + `test:unit` + `test:smoke`。`scripts/run-tests.ts` 是 sibling 仓
+dsh-later `run-tests.ts` 的裁剪移植（单 pattern、无 `--require-no-skip` 档），三条反空跑
+断言（零匹配 throw 不启动 / 传播退出码 / 解析 pass 计数且 exit 0 + pass=0 判红）各配一条
+注入用例（`tests/run-tests.test.ts`，照 `kernel-compat-shape-smoke --self-test` 的风格：
+闸坏了与码坏了必须可区分）。第一批 **10 个文件 / 179 个用例**，夹具只放单测真要的两个
+（`tests/helpers/`：假 KeyboardEvent、假浏览器缓存目录）。98 段冒烟**不逐段配孪生**。
+
+### 34.2 单测抓到了、冒烟链抓不到的
+
+1. **keyspec 的注释与实现在一处上分叉**：模块头声称「`Alt+G` 与 `G+Alt` 算同一个键」，
+   但 `keyCodeOf` 取 split 后的**最后一段**当主键 ⇒ `'G+Alt'` 的主键是 `'Alt'`（不在
+   `KEY_CODES`）⇒ 整条解析失败，`sameSpec('Alt+G','G+Alt')` 为 false。四面冒烟与形状闸
+   都没有一格断言过这个方向。本单不动 src/（纪律），测试钉实现的真行为并单独立一格
+   （`⚠️ 实现与注释的已知偏差`），分叉记在这里——下一个改 keyspec 的人先决出哪个是准。
+2. **`ASSISTANT_VOICE_RE` 的 CJK 备选包在 `\b…\b` 里**：`\b` 只认 ASCII 词边界，
+   「我来帮你写」整串两侧都没有词边界 ⇒ `shouldFilterSuggestion` 滤不掉它。与
+   `THANKS_RE` 当年修掉的「好的/谢谢从未被过滤」是同族 bug（那次的修法正是英中拆支、
+   中文不锚定），但这支正则没拆。冒烟链同样没有一格断言过。记为发现，未修。
+3. **变异可定位性**：`evictionTier` 的 `>=` 改 `>` 恰好红一条（34.3 的读数）。热表族
+   其余用例的条目频次刻意取 1 或 ≥3、避开 count=2 边界，边界只在「evictionTier 边界」
+   一格断言——这是本仓第一次做到「改坏一个纯函数 ⇒ 红且只红在那一条」。此前变异通常
+   红一片冒烟，分不清哪条断言在承重。
+
+### 34.3 验证读数
+
+- `npm run test:unit`：**10 文件 / 179 用例全绿**（skipped 0）。
+- 变异检验：`src/hotness.ts` 的 `count >= 2` 改 `count > 2` ⇒ **178 绿 / 1 红**，红的正是
+  「边界：count 1 → 0，count 2 → 1，count 3 → 1」；恢复后复绿。
+- `npm test` 全链：build + 单测 + 98 段冒烟 **exit 0**。
+- `typecheck:scripts`：2806 → **2808** 条，新增 2 条都在 `scripts/verify-across-kernels.ts`
+  （`treeStampBefore` 联合收窄），与本单无关；`tests/` 自身 **0 错**（已收进
+  `tsconfig.scripts.json` 的 include）。
+
+### 34.4 单测没抓到的（诚实读数）
+
+- **需要内核或浏览器的一切**：98 段冒烟与 e2e 原样保留。`armCompletionDeadline` 的融合
+  信号用真 20–200ms 定时器实测（不注假时钟——给这一层注 `Date.now` 属过度设计），
+  所以「时序」面是真测但慢；快路径（判定表、归属）才是单测的主体。
+- **归一化缓存的负载形态**（#152 的命中率表）仍归 `normalize-cache-smoke`：单测只钉
+  上界 / 淘汰计数 / 可复位，不复现 4100 条掉崖。
+- **两份同义实现的行为等价**（`namespaceRowsOf` ↔ `pickNamespaceRow`）仍归形状闸 F 组：
+  两个单测各钉自己那一半，等价性靠闸。
