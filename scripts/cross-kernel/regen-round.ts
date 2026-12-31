@@ -35,6 +35,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { resolveChromeBin } from '../lib/chrome-bin.ts';
 
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : dflt; };
@@ -49,7 +50,7 @@ const REGEN_TIMEOUT_MS = Number(opt('regenTimeoutMs', 60_000));
 const ROUNDS = Number(opt('rounds', 1));
 if (HOME_ === '') throw new Error('必须给 --home <沙箱目录>');
 
-const CHROME = process.env.CHROME_BIN ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const LOG = join(HOME_, 'logs', 'sbx.log');
 if (!existsSync(LOG)) throw new Error(`沙箱日志不存在：${LOG}（先用 dev-sandbox.ts 起沙箱）`);
 

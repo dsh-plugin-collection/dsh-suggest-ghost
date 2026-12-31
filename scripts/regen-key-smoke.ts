@@ -87,10 +87,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import './lib/smoke-guard.ts';
+import { chromeBinOrNull } from './lib/chrome-bin.ts';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
-const CHROME = process.env.CHROME_BIN
-  ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = chromeBinOrNull() ?? '';
 const BUNDLE = join(REPO, 'lib/client.js');
 
 const argv = process.argv.slice(2);

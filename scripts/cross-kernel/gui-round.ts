@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
+import { resolveChromeBin } from '../lib/chrome-bin.ts';
 
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : dflt; };
@@ -38,7 +39,7 @@ const PREFER_EXISTING = argv.includes('--prefer-existing');
 if (HOME_ === '' ) throw new Error('必须给 --home <沙箱目录>');
 
 const require = createRequire(import.meta.url);
-const CHROME = process.env.CHROME_BIN ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 
 // ── 掩码闸 ──────────────────────────────────────────────────────────────────
 const secrets = new Set();

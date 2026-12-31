@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveChromeBin } from './lib/chrome-bin.ts';
 
 // 留痕门槛：本脚本靠抓 [ops-trace] 文本取数，必须在**起子进程之前**把门槛放到 debug。
 // 这是测量自己开档，不改生产默认（`??=` 让外部显式设置优先，便于复跑时改档）。
@@ -40,8 +41,7 @@ const ROUND_TIMEOUT_MS = Number(opt('round-timeout', 180_000));
 const SANDBOX = String(opt('home', join(HOME, 'dsh-sbx-stream'))).replace(/^~/, HOME);
 const WS = String(opt('ws', '')).replace(/^~/, HOME) || join(SANDBOX, 'ws');
 const GATEWAY = Number(opt('gateway', 4211));
-const CHROME = process.env.CHROME_BIN
-  ?? join(HOME, '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const SAMPLES = join(tmpdir(), `stream-ratio-${TAG}.jsonl`);
 const LOG = join(SANDBOX, 'logs', 'sbx.log');
 

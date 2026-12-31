@@ -71,7 +71,7 @@ for (const r of rounds) {
 }
 if (cells.length === 0) { console.log('没有逐帧数据'); process.exit(1); }
 
-const CHROME = process.env.CHROME_BIN ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const LOG = join(HOME_, 'logs', 'sbx.log');
 const all = [...readFileSync(LOG, 'utf8').matchAll(/dsh web: http:\/\/127\.0\.0\.1:(\d+)\/\?token=([\w-]+)/g)];
 const last = all[all.length - 1];
@@ -167,6 +167,7 @@ try {
 const outDir = OUT.slice(0, OUT.lastIndexOf('/')) || '.';
 mkdirSync(outDir, { recursive: true });
 import { spawnSync } from 'node:child_process';
+import { resolveChromeBin } from '../lib/chrome-bin.ts';
 const _noop = () => {};
 const args = [];
 for (const s of shots) {

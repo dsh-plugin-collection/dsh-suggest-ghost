@@ -35,8 +35,9 @@
  *
  * ## 环境
  *
- * 浏览器与仓库其它 DOM 脚本同一口径（`scripts/stream-frames-dom-e2e.ts:45`）：
- * `CHROME_BIN`，否则 `<home>/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`。
+ * 浏览器与仓库其它 DOM 脚本同一口径（`scripts/lib/chrome-bin.ts` 的解析口）：
+ * `CHROME_BIN` 优先，否则扫 `~/.cache/ms-playwright` 取 revision 最高的 chromium；
+ * 本段走 `chromeBinOrNull()`——浏览器缺失时报红/报 NOT-COVERED，而不是在 import 期炸。
  * A 段跑的是**构建产物**，所以需要先 `npm run build`；`lib/client.js` 或浏览器缺失时
  * A 段明确报红（不静默跳过——静默跳过会让"没跑"伪装成"跑绿了"）。
  *
@@ -49,6 +50,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './lib/smoke-guard.ts';
+import { chromeBinOrNull, chromeCacheRoot } from './lib/chrome-bin.ts';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const host = readFileSync(join(REPO, 'src/index.ts'), 'utf8');
@@ -97,8 +99,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // 最小 CDP 客户端（Node 自带 WebSocket，零依赖）
 // 与 scripts/stream-frames-dom-e2e.ts:132 同一套做法。
 // ═══════════════════════════════════════════════════════════════════════════
-const CHROME = process.env.CHROME_BIN
-  ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = chromeBinOrNull() ?? '';
 
 const cdp = async () => {
   const dir = join(tmpdir(), `sg-overlay-${Date.now()}`);
@@ -264,7 +265,7 @@ console.log('\n—— A. 行为对照：真实 Chromium + 真实 lib/client.js �
 const behavioral = async () => {
   const bundlePath = join(REPO, 'lib/client.js');
   if (!existsSync(bundlePath)) throw new Error('lib/client.js 不存在：本段跑的是构建产物，先 npm run build');
-  if (!existsSync(CHROME)) throw new Error(`找不到 Chromium 可执行文件：${CHROME}（可用 CHROME_BIN 指定）`);
+  if (!existsSync(CHROME)) throw new Error(`找不到 Chromium 可执行文件：${chromeCacheRoot()} 下没有可用 revision（可用 CHROME_BIN 指定）`);
   console.log(`  （引擎：${CHROME}）`);
 
   const b = await cdp();

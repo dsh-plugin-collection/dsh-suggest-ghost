@@ -29,9 +29,22 @@ All notable changes to this project will be documented in this file.
 | `node scripts/cross-kernel/gui-round.ts --gen 0.4.0-rc.2` | **verdict PASS**：`shown=true` / 15 字符；截图 `docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`（822×232 / 15634 B，含正文） |
 | 量具改动自证 | 前十六代的 `found`/`shapes`/`applyRan`/`loaderMounted`/`registrationCount`/`verdict` 六项与 2026-12-25 全量产物**逐项相同**；`registrationCount` rc.2 = 30（与 alpha.1 同，内核侧多注册一个） |
 
+### 修复
+
+- **19 处 `chromium-1248` 硬编码换成扫缓存的解析口**（`scripts/lib/chrome-bin.ts`）。playwright
+  的浏览器缓存按 revision 命名，升级或清理就会删掉旧 revision：2026-12-30 实测缓存里只剩
+  1208 / 1232 / 1259，于是 `gui-round` 零截图退出 1、`test:smoke` 的 regen-pending 段报红，
+  两者都长得像"被测代次坏了"（FINDINGS §32.4 第 2 条）。解析口与 CI 第 2.5 步同序：
+  `CHROME_BIN` 优先，否则扫 `~/.cache/ms-playwright` 取 revision 最高的 `chromium-<n>`
+  （完整 chromium 优先、headless shell 兜底；revision 按数字段比，不做字符串比）。
+  要"缺失就报红 / NOT-COVERED"的两个冒烟走 `chromeBinOrNull()`，其余走 `resolveChromeBin()`；
+  候选数组式的三个探针走 `findChromeInCache()`。验证：不带 `CHROME_BIN` 跑全链 `test:smoke`
+  绿（202 ✅ / 0 ❌），regen-pending 单跑 20/20。
+
 ### English
 
 - **Kernel `0.4.0-rc.2` registered** (Gitea #241, fifth continuation): the derived declaration is unchanged (same-tuple folding), the four faces rerun green 17 / 0 / 0, and the GUI face passes with a real screenshot.
+- **The 19 hardcoded `chromium-1248` paths now resolve from the browser cache** (`scripts/lib/chrome-bin.ts`): `CHROME_BIN` first, else the highest-revision `chromium-<n>` under `~/.cache/ms-playwright`, so a cache upgrade no longer breaks `gui-round` or the smoke chain.
 
 ## [0.17.0-beta.0] - 2026-12-25
 

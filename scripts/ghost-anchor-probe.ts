@@ -32,6 +32,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transformSync } from 'esbuild';
+import { findChromeInCache } from './lib/chrome-bin.ts';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const argv = process.argv.slice(2);
@@ -50,7 +51,7 @@ const CHROME = [
   process.env.CHROME_BIN ?? '',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome'),
+  findChromeInCache() ?? '',
   '/usr/bin/google-chrome',
   '/usr/bin/google-chrome-stable',
   '/usr/bin/chromium',

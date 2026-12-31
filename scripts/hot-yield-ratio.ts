@@ -17,6 +17,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveChromeBin } from './lib/chrome-bin.ts';
 // 留痕自 2026-10-26 起分级：默认只有 warn/error 到达用户侧（心跳类走 console.debug 静默）。
 // 本脚本靠抓 `[ops-trace]` 文本断言行为，故在加载插件前把门槛放到 debug。
 // 这是**测试自己开档**，不改生产默认。
@@ -36,8 +37,7 @@ const SANDBOX = String(opt('home', join(HOME, 'dsh-sbx-yield'))).replace(/^~/, H
 const WS = String(opt('ws', '')).replace(/^~/, HOME) || join(SANDBOX, 'ws');
 const ROUNDS = Number(opt('rounds', flag('probe') ? 1 : 12));
 const GATEWAY = Number(opt('gateway', 4118));
-const CHROME = process.env.CHROME_BIN
-  ?? join(HOME, '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 
 // ── 输出必须过这一道：token 与 URL 明文一律不进 stdout ───────────────────────
 const secrets = new Set();

@@ -31,6 +31,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
+import { resolveChromeBin } from './lib/chrome-bin.ts';
 
 const require = createRequire(import.meta.url);
 const argv = process.argv.slice(2);
@@ -41,8 +42,7 @@ const GEN = String(opt('gen', '0.2.1-rc.2'));
 const BIN = String(opt('bin', join(homedir(), 'dsh-versions', GEN, 'node_modules/.bin/dsh')));
 const WS = String(opt('ws', join(homedir(), 'xk-113-ws'))).replace(/^~/, homedir());
 const PORT = Number(opt('port', 4141));
-const CHROME = process.env.CHROME_BIN
-  ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
 if (HOME_ === '') throw new Error('必须给 --home <沙箱目录>（约定前缀 xk-113-）');
 if (MODE !== 'on' && MODE !== 'off') throw new Error('--streaming 只能是 on 或 off');

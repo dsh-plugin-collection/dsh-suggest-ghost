@@ -3069,3 +3069,47 @@ rc.2 = **30**，与 alpha.1 同（§31.4 第 1 条：那一列数的是内核会
 - **`devDependencies` 仍钉 `0.2.0-rc.2`**，落后于代次表末代 `0.4.0-rc.2`（§31.5 同一条遗留）。
 - **`0.4.0` 正式版**发布后仍要另登一条重跑：本代是 `latest` 与 `next`，
   登记 rc **不构成**对正式版的承诺。
+
+---
+
+## 33. 收口 §32.4 第 2 条：19 处 `chromium-1248` 硬编码换成扫缓存的解析口（2026-12-31）
+
+### 33.1 病与药
+
+§32.4 第 2 条记的是症状：`gui-round` 与 `test:smoke` 的 regen-pending 段都默认
+`~/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`，而缓存里 1248 已不在
+（只剩 1208 / 1232 / 1259）⇒ ENOENT、零截图、报红，**都长得像被测代次坏了**。
+全仓 grep 出 **19 处**同一条硬编码（DOM 段、gui-round、stream 录制、regen 轮次、
+三个 ghost-* 探针的候选数组）。
+
+药是 `scripts/lib/chrome-bin.ts`（零运行时依赖，只 `node:fs` / `node:os` / `node:path`，
+与 `generations.ts` 同一条 strip-only 约束）：
+
+| 出口 | 语义 | 谁用 |
+|---|---|---|
+| `resolveChromeBin()` | `CHROME_BIN` → 扫缓存 → 抛带指引的错 | 没浏览器就无事可做的脚本（多数） |
+| `chromeBinOrNull()` | 同前两步，缺失返回 `null` | 要"报红 / NOT-COVERED 而不是炸"的两个冒烟 |
+| `findChromeInCache()` | 只扫缓存，候选数组里用 | ghost-anchor / ghost-scroll / ghost-wrap 探针 |
+
+扫描口径与 CI 第 2.5 步的 shell 版对齐（`ls -d …/chromium-*/chrome-linux64/chrome |
+sort -V | tail -1`）：`PLAYWRIGHT_BROWSERS_PATH` 优先于 `~/.cache/ms-playwright`；
+`chromium-<n>` 与 `chromium_headless_shell-<n>` 都收，**完整 chromium 优先**；
+revision 比较按数字段逐段比（`chromium-999` 字符串序会排在 `chromium-1248` 后面，
+数字序不会）。`CHROME_BIN` 设了但指到不存在的路径也抛——早抛比 spawn 深处的
+ENOENT 好读。
+
+### 33.2 验证
+
+- 解析口自测：`resolveChromeBin()` → `chromium-1259`；`scanChromeCache()` → `1259, 1232, 1208`。
+- **不带 `CHROME_BIN`** 跑全链 `npm run test:smoke`：exit 0，202 ✅ / 0 ❌
+  （收口前同一条链在 regen-pending 段就红）。
+- `regen-pending-smoke` 单跑：20/20（A 段的行为对照真的跑起来了，不是 NOT-COVERED）。
+- `typecheck:scripts` 的错误条数收口前后**同为 2806**（那条闸在 main 上本就是红的，
+  本轮一条没加；新模块自身零错误）。
+
+### 33.3 没做的
+
+- CI 第 2.5 步不动：它已经有自己的四路 provisioning（CHROME_BIN → 缓存 → apk 闭包 →
+  playwright 兜底），Node 侧解析口只是把同一条优先序带进本地跑。
+- `scripts/` 里其余硬编码路径（`/usr/bin/google-chrome` 等候选）不动：它们是**候选**，
+  不是默认值，ENOENT 风险由解析口兜住。

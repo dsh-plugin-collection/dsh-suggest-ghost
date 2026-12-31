@@ -58,6 +58,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
+import { resolveChromeBin } from './lib/chrome-bin.ts';
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => {
@@ -72,8 +73,7 @@ const BIN = String(opt('bin', join(homedir(), 'dsh-versions', GEN, 'node_modules
 const WS = String(opt('ws', join(homedir(), 'xk-157-ws'))).replace(/^~/, homedir());
 const PORT = Number(opt('port', 4157));
 const BLACKHOLE = String(opt('blackhole', ''));
-const CHROME = process.env.CHROME_BIN
-  ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
 /**
  * `--shot <dir>`：把取证现场截下来存到该目录（默认不截）。

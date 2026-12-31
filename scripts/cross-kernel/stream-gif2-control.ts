@@ -19,6 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { resolveChromeBin } from '../lib/chrome-bin.ts';
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d; };
@@ -37,7 +38,7 @@ const traceOn = sbxPids.some((pid) => {
 if (!traceOn) throw new Error('实例没设 DSH_SUGGEST_GHOST_TRACE=debug ⇒ 逐帧留痕会被默认阈值静音，拒绝（宁可拒绝开工，不交空结论）');
 mkdirSync(OUT, { recursive: true });
 
-const CHROME = process.env.CHROME_BIN ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const all = [...readFileSync(join(HOME_, 'logs', 'sbx.log'), 'utf8').matchAll(/dsh web: http:\/\/127\.0\.0\.1:(\d+)\/\?token=([\w-]+)/g)];
 const last = all[all.length - 1];
 const secrets = new Set([last[2]]);

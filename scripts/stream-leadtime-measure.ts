@@ -27,6 +27,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { resolveChromeBin } from './lib/chrome-bin.ts';
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d; };
@@ -109,7 +110,7 @@ const MAX_WAIT_MS = Number(opt('maxWaitMs', 75_000));
 const SETTLE_MS = Number(opt('settleMs', 700));
 if (HOME_ === '') throw new Error('必须给 --home');
 
-const CHROME = process.env.CHROME_BIN ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const LOG = join(HOME_, 'logs', 'sbx.log');
 const secrets = new Set();
 const redact = (s) => {

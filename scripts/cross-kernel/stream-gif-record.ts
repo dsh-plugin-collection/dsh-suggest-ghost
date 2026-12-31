@@ -30,6 +30,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+import { resolveChromeBin } from '../lib/chrome-bin.ts';
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : d; };
@@ -43,7 +44,7 @@ const BURST_MS = Number(opt('burstMs', 2_000));
 if (HOME_ === '') throw new Error('必须给 --home');
 if (!existsSync(join(HOME_, 'sbx.pid'))) throw new Error('没有 sbx.pid：实例不是 dev-sandbox 起的，拒绝录制（防误连 live）');
 
-const CHROME = process.env.CHROME_BIN ?? join(homedir(), '.cache/ms-playwright/chromium-1248/chrome-linux64/chrome');
+const CHROME = resolveChromeBin();
 const LOG = join(HOME_, 'logs', 'sbx.log');
 const secrets = new Set();
 const redact = (s) => {
