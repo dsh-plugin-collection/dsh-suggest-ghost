@@ -1,0 +1,31 @@
+{
+  "pluginVersion": "0.17.0-beta.0",
+  "commit": "f09604b",
+  "capturedAt": "2026-12-31T02:10:26.618Z",
+  "howToRegenerate": "npm run verify:ui -- --versions <a,b> --evidence docs/cross-kernel-shots（需要 ~/dsh-versions 版本树与 8443 的 qwen4-proxy）",
+  "verdictSinglePoint": "rowVerdict（scripts/ui-matrix/run.ts）",
+  "frames": [
+    {
+      "version": "0.4.0-rc.2",
+      "verdict": "PASS",
+      "bits": [
+        "幽灵：在（16 字符 / display=block）",
+        "设置卡：开（capture）",
+        "控制台错误：0",
+        "警告：0"
+      ],
+      "ghost": "0.4.0-rc.2-ghost-PASS.png",
+      "settings": "0.4.0-rc.2-settings-PASS.png"
+    }
+  ],
+  "files": {
+    "0.4.0-rc.2-ghost-PASS.png": {
+      "bytes": 22462,
+      "sha256": "59119f3984579fc2f1b70ea1dc12138aa309007acd204233116d0b5d67bdb541"
+    },
+    "0.4.0-rc.2-settings-PASS.png": {
+      "bytes": 91547,
+      "sha256": "23c77424e167fa0704074270e15cbdc6e21261be1c03d9ed22c26f34faf0e21a"
+    }
+  }
+}
