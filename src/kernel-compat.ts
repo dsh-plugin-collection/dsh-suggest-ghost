@@ -729,73 +729,73 @@ export const KERNEL_COMPAT_PROBES: readonly CompatProbe[] = [
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.1.2-rc.1/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:254），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:254），2026-12-15 逐树实读',
       },
       '0.1.5-rc.3': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.1.5-rc.3/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:263），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:263），2026-12-15 逐树实读',
       },
       '0.1.7-rc.1': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.1.7-rc.1/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:292），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:292），2026-12-15 逐树实读',
       },
       '0.1.7-rc.2': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.1.7-rc.2/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:310），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:310），2026-12-15 逐树实读',
       },
       '0.2.0-rc.2': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.2.0-rc.2/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:310），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:310），2026-12-15 逐树实读',
       },
       '0.2.1-rc.2': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.2.1-rc.2/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:338），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:338），2026-12-15 逐树实读',
       },
       '0.2.2-alpha.2': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.2.2-alpha.2/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:341），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:341），2026-12-15 逐树实读',
       },
       '0.2.2-rc.1': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.2.2-rc.1/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:341），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:341），2026-12-15 逐树实读',
       },
       '0.2.2-rc.5': {
         variant: 'remote.session.modelCatalog',
         basis: 'measured',
         where: '~/dsh-versions/0.2.2-rc.5/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:344），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `session/modelCatalog`；内核源坐标 packages/api/session-controller/src/index.ts:344），2026-12-15 逐树实读',
       },
       '0.2.3-alpha.4': {
         variant: 'remote.models.catalog',
         basis: 'measured',
         where: '~/dsh-versions/0.2.3-alpha.4/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-15 逐树实读',
       },
       '0.3.0-rc.1': {
         variant: 'remote.models.catalog',
         basis: 'measured',
         where: '~/dsh-versions/0.3.0-rc.1/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-15 逐树实读',
       },
       '0.3.0-rc.2': {
         variant: 'remote.models.catalog',
         basis: 'measured',
         where: '~/dsh-versions/0.3.0-rc.2/node_modules/@deepseek-ai/dsh-api-remotes/lib/client.js'
-          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-15 逐树实读，2026-12-15 逐树实读',
+          + '（typert 清单键 `models/catalog`；内核源坐标 packages/api/settings-controller/src/models.ts:144；旧名 grep 计数 0），2026-12-15 逐树实读',
       },
       '0.3.0-rc.3': {
         variant: 'remote.models.catalog',
