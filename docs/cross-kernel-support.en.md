@@ -1,6 +1,6 @@
 # Cross-kernel support: two calibres, the settings migration, and how to reproduce it
 
-The support matrix itself (16 generations x 5 faces, one reading per cell) lives in
+The support matrix itself (17 generations x 5 faces, one reading per cell) lives in
 [the Compatibility section of the README](../README.en.md#compatibility). This document answers why that
 table looks the way it does: the install side and the admission side run two different semver calibres,
 0.1.7 replaced the settings system wholesale, and here is how to reproduce a cross-generation run.

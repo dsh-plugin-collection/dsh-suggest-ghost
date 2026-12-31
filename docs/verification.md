@@ -104,7 +104,7 @@ $ npm run verify:overlay-slot
 ## 复跑
 
 ```bash
-npm run verify:kernels        # 十六代回归；代次清单只有一处事实来源：scripts/cross-kernel/generations.ts
+npm run verify:kernels        # 十七代回归；代次清单只有一处事实来源：scripts/cross-kernel/generations.ts
 node scripts/cross-kernel/type-surface.ts   # 类型面
 node --experimental-strip-types scripts/declaration-ceiling-smoke.ts          # 声明面与代次表同源
 node --experimental-strip-types scripts/kernel-compat-shape-smoke.ts          # 探针格表与代次表逐格对齐

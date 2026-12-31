@@ -3162,3 +3162,85 @@ dsh-later `run-tests.ts` 的裁剪移植（单 pattern、无 `--require-no-skip`
   上界 / 淘汰计数 / 可复位，不复现 4100 条掉崖。
 - **两份同义实现的行为等价**（`namespaceRowsOf` ↔ `pickNamespaceRow`）仍归形状闸 F 组：
   两个单测各钉自己那一半，等价性靠闸。
+
+## 35. 命令面收口：`verify:all` 与 `check:release`，以及"基线"这个概念为什么必须按命令而不是按组（2026-12-31，Gitea #271）
+
+### 35.1 病
+
+发版前要跑哪些闸，此前**没有任何一处能机械核对**：入口散在 package.json 的 17 个
+scripts、`docs/verification.md` 的「复跑」小节、以及各人的肌肉记忆里。于是"跑过"全凭记得，
+而记得的东西会漏（#178 与 #90 都是这么漏的，见 `chain-coverage-smoke.ts` 的头注释）。
+
+第二类病更隐蔽：**台账互相引用却没人核对**。代次表（`generations.ts`）是事实来源，
+而它的副本散在四处 —— README ×2 的徽章、`docs/verification.md` 的逐格表与标题、
+`docs/README.md` 与 `docs/cross-kernel-support.en.md` 的"N 代"字样、CHANGELOG 的中英两条半。
+2026-12-29 那对双徽章漂移（`readme-badge-smoke` 的出生证明）就是这类病的一例。
+
+### 35.2 药
+
+- `scripts/verify-all.ts`（`npm run verify:all`）：七组闸按依赖顺序串成一条，
+  **跑完再报** —— 收齐每条命令的退出码与判据摘要，末尾一张表。
+- `scripts/check-release.ts`（`npm run check:release`）：台账一致性的秒级子集，
+  进 CI 第 4 步。`verify:all` 不进 CI，理由是成本：四面（`verify:kernels` 33s +
+  `type-surface` 68s）加 98 段冒烟链（~3min）是分钟级的，每条 PR 跑不起。
+- `scripts/readme-badge-smoke.ts` 的判据抽成导出的 `readmeBadgeVerdicts()`，
+  由 `check:release` 复用 —— shields 那三条转义还原是最容易写错、也最不容易被肉眼
+  发现的部分，抄第二份就是抄两份 bug 的机会。
+
+### 35.3 三条设计约束，各对应一次实测
+
+**① 基线按命令记，不按组记。** 第一版把"四面"当成一组、给组一个基线，写完就发现说不通：
+四面的今天实测退出码是 `2 / 2 / 1 / 0`（`verify:kernels` 与 `gate-matrix` 因
+`0.1.2-rc.1` / `0.1.5-rc.3` 不导出 `evaluatePluginCompatibility` 而退 2；`type-surface`
+因 7 代 TS2742 退 1；`overlay-slot` 退 0）。取组内最差 ⇒ 基线 2 ⇒ `overlay-slot` 哪天
+从 0 变成 1（某代不再提供那个槽）**恰好被淹没**，而它正是这一组里唯一"本该一直是 0"的那面。
+⇒ 改成每条命令自带 `baseline` 与 `why`，摘要表把 `why` 也打出来。
+
+**② 红即停停在同一条命令内部，不停整轮。** 第一版让整轮在第一道红处 `process.exit(1)`，
+用起来立刻难受：修完第一道再跑一遍才知道后面还有几道红。现在的口径是"同组内前一条红了
+就跳过同组余下的"（它们建立在同一个前提上），组与组之间照跑。
+
+**③ 缺失的 npm 键记 `SKIPPED(missing)`，不判红。** #270 的 `test:unit` 与本 PR 并行，
+谁先合不确定。把未合入的键判红＝把自己的绿绑在别人的合入顺序上；判 SKIPPED＝既不说谎
+也不挡路。代价写进摘要表：SKIPPED 单列一格，**不是通过**。实测过两条路：摘掉
+`test:unit` 键 ⇒ `跳过 1` + `EXIT 0`；键在 ⇒ `PASS` + `179 用例`。
+
+### 35.4 "比基线好"也要报
+
+`IMPROVED` 不判红，但点名要求把基线收紧。理由是本仓现成的反例：`typecheck:scripts`
+的错误条数挂了很多轮没人问"是不是可以少了"，一个不再被挑战的常量就会变成事实上的
+豁免。`decide()` 因此是**纯函数**并带 `--self-test` 六条注入 —— 判定坏了在汇总表里
+长得与"全绿"一样，那正是自证要挡的。
+
+### 35.5 验证读数（2026-12-31，17 代台账）
+
+| 跑什么 | 读数 |
+|---|---|
+| `npm run verify:all` | **EXIT 0**；14 条命令：11 PASS / 3 BASELINE / 0 红 / 0 跳过 |
+| `npm run verify:all -- --steps shape,gates` | EXIT 0；只跑 6 条（shape 2 + gates 4） |
+| `npm run verify:all -- --self-test` | 6 条注入全部符合预期；把其中一条的期望写错 ⇒ EXIT 1 |
+| `npm run check:release` | **EXIT 0**；13 条判据全绿 |
+| 证伪：删 `docs/verification.md` 一行 | EXIT 1，报「第 13 项起不同：台账 `0.3.0-rc.3` vs 文档 `0.3.0-rc.4`（文档第 35 行）」 |
+| 证伪：README 徽章改回旧代次 | EXIT 1，报「写的是 `0.1.2-rc.1 → 0.2.2-rc.5`，台账实到 `0.1.2-rc.1 → 0.4.0-rc.2`」 |
+| 证伪：badge 组里制造真红 | EXIT 1（`readme-badge-smoke` exit 1 / 基线 0 ⇒ RED） |
+| `typecheck:scripts` | 我的三个文件 **0 错**；全仓 2810 条（#270 合入后基线 2808，本轮 +0） |
+
+### 35.6 顺手修掉的三处漂移（`check:release` 第一天就抓到）
+
+- `docs/README.md` 的索引句写「9 代 × 5 面」—— 台账已是 17 代。
+- `docs/verification.md` 复跑段的注释写「十六代回归」。
+- `docs/cross-kernel-support.en.md` 开篇写「16 generations x 5 faces」。
+
+三处都是**同一类**：改代次表的人不会想到去改一行散文或一行 shell 注释。
+`check:release` 把这三处纳入判据（含中文数字「十六代」的解析），下次再漂就红。
+
+### 35.7 没做的
+
+- **`verify:all` 不进 CI**：成本差是唯一的理由，不是"它不重要"。CI 里跑
+  `check:release`（只读文件、秒级），`verify:all` 留发版前手动或 `--steps` 挑子集。
+- **不自动收紧基线**：`IMPROVED` 只点名。自动把基线写成实测值会让"变好"这件事
+  无声发生，而基线变动本身值得被人看一眼（例如 `type-surface` 的 TS2742 若哪天清了，
+  那是一次真实的依赖树收敛，不该只在日志里闪一下）。
+- **`GRANDFATHERED` 名单不做历史补齐**：0.13.0 / 0.13.0-beta.0 / 0.14.0 三版的中英
+  条数本就不等（英文半是发布摘要而非逐条对译）。补齐要重写三整节，收益低于成本，
+  于是登记理由而不是改史。名单里的键若消失 ⇒ 也红（空转条目 = 给未来开的后门）。

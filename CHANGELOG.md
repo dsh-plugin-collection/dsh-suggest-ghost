@@ -6,6 +6,18 @@ All notable changes to this project will be documented in this file.
 
 ### 新增
 
+- **发版命令面收口：`npm run verify:all` 与 `npm run check:release`**（Gitea #271）。二十几道闸的
+  入口此前散在 package.json、`docs/verification.md` 的「复跑」小节与各人的肌肉记忆里，
+  「发版前跑过哪些」没有任何一处能机械核对。`verify:all` 把七组闸按依赖顺序串成一条
+  （声明面同源 → 方向闸 → 探针格表 → 四面 → 单测冒烟 → 台账纪律 → 徽章），**跑完再报**：
+  收集每条命令的退出码与判据摘要，末尾一张表。`check:release` 是它的秒级子集，只核台账互引
+  ——CHANGELOG 每版中英条数对等、README ×2 徽章 == 代次台账首末、`docs/verification.md`
+  逐格表逐行对上 `GENERATION_IDS`、文档里「N 个代次」字样、`engines.dsh` == 推导值 ——
+  进 CI 第 4 步；`verify:all` 贵（四面 + 97 段链），留在发版前手动跑，支持 `--steps` 挑子集。
+  三条容错值得记：① 缺失的 npm 键记 `SKIPPED(missing)` 而**不判红**（#270 未合时本 PR 照样绿，
+  且 SKIPPED 在表里单列、不冒充通过）；② 每条命令带自己的退出码**基线**（`type-surface` 今天退 1
+  是主线上既有的 7 代 TS2742、`gate-matrix` 退 2 是那两代不导出 evaluator），比基线差才判红，
+  既有未判定单列一栏；③ 比基线好记 `IMPROVED` 并点名要求收紧基线，否则基线会沦为谁也不敢动的常量。
 - **纯函数单测层：`tests/` + `scripts/run-tests.ts`**（Gitea #270）。`npm test` 从
   「build + 冒烟链」变成「build + 单测 + 冒烟链」：新增的 `test:unit` 把 `tests/*.test.ts`
   展开成显式列表喂 `node --test`，口径移植 sibling 仓 dsh-later 的 `run-tests.ts`，三条
@@ -30,6 +42,21 @@ All notable changes to this project will be documented in this file.
   （`shown=true` / 15 字符，截图 `docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`）。
   四个探针形状与 alpha.1 同形（projection 坐标 `:88` / `:102`、sourceLocation 移到 `models.ts:153`），
   前十六代六项读数逐项未变。
+
+- **UI 面矩阵入口 `npm run verify:ui`**（Gitea #269）：把「逐代手跑 gui-round」收成一条命令。
+  逐代起沙箱（dev-sandbox 建 home → `prune-bundles --tree` → 注入模型路由 → 等日志里**最后一条**
+  `dsh web:` URL+token），shell 现有 `scripts/cross-kernel/gui-round.ts` 并解析它的 verdict JSON
+  （**聚合而不重写**，单代行为不变），补设置卡截图与 console 账目（`scripts/ui-matrix/capture.ts`），
+  落 `.verify/ui-matrix/{matrix.json,matrix.html}`。判据是结构性的：幽灵 overlay `data-shown=1`
+  且 `display≠none` 且文本非空、设置卡打开、控制台零错误（已知噪声白名单）；结论单点
+  `rowVerdict`，matrix.json / matrix.html / 退出码三处同源，退出码 0 全绿 / 1 有红 / 2 有未判定。
+  四个历史坑编进代码（§30.4 provider 块声明方与引用方、§32.4 chrome 解析口、§29.4 submit 读数
+  不进判据、URL 取最后一条），本轮另踩三个新坑（§34.3：qwen4-proxy 的端口占用检查、picker 看不见
+  点目录里的工作区、会话默认模型必须钉）。CI 新增第二条 workflow
+  `.gitea/workflows/kernels-ui.yml`（只跑三代：最老声明代 / 上一个有 UI 截图的代 / 当代；
+  chromium provisioning 复用 ci.yml 第 2.5 步），全 17 代留本地。读数：
+  `--versions 0.3.0-rc.4,0.4.0-rc.2` 两代全绿 exit 0；反证——删掉沙箱 patch 里的
+  qwen4-local provider 块后该行判红（`suggestion generated = 0`）。
 
 ### 验收（2026-12-30 登记 `0.4.0-rc.2`；2026-12-25 那轮的读数被本表取代）
 
@@ -58,9 +85,11 @@ All notable changes to this project will be documented in this file.
 
 ### English
 
+- **Release command surface consolidated** (Gitea #271): `npm run verify:all` runs seven gate groups in dependency order and reports **every** exit code in one closing table instead of stopping at the first red; `npm run check:release` is its seconds-long subset (CHANGELOG cn/en parity, README badges vs the generation ledger, the per-cell table, "N generations" phrasing, derived `engines.dsh`) and runs as CI step 4. Three tolerances: a missing npm key records `SKIPPED(missing)` rather than red, every command carries its own exit-code **baseline** so pre-existing readings are reported rather than hidden, and beating a baseline is called out so baselines cannot rot into untouchable constants.
 - **A unit-test layer for the pure functions** (Gitea #270): `npm test` is now build + unit + smoke. `scripts/run-tests.ts` expands `tests/*.test.ts` into an explicit file list for `node --test`, porting dsh-later's three anti-vacuous-run assertions (zero-match throws before spawning, the child exit code propagates, the pass count is parsed from stdout — each proven falsifiable by an injection case). First batch: 10 files / 179 cases over sanitize, text-match, hotness, completion-gate, keyspec, audience-scope, live-settings, kernel-compat and chrome-bin; no twin is added to the 98-segment smoke chain. Mutation check: `>=`→`>` in `evictionTier` reddens exactly one case.
 - **Kernel `0.4.0-rc.2` registered** (Gitea #241, fifth continuation): the derived declaration is unchanged (same-tuple folding), the four faces rerun green 17 / 0 / 0, and the GUI face passes with a real screenshot.
 - **The 19 hardcoded `chromium-1248` paths now resolve from the browser cache** (`scripts/lib/chrome-bin.ts`): `CHROME_BIN` first, else the highest-revision `chromium-<n>` under `~/.cache/ms-playwright`, so a cache upgrade no longer breaks `gui-round` or the smoke chain.
+- **One-command UI matrix (`npm run verify:ui`)** (Gitea #269): per generation it sandboxes the kernel, shells out to the existing `gui-round.ts` and aggregates its verdict (the driver is never rewritten), captures the settings card and console, and writes `matrix.json` / `matrix.html`; a single `rowVerdict` feeds both pages and the exit code (0/1/2). CI runs three generations via `.gitea/workflows/kernels-ui.yml`.
 
 ## [0.17.0-beta.0] - 2026-12-25
 
