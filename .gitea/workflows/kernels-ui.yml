@@ -1,0 +1,253 @@
+# UI 矩阵 CI（Gitea #269）：代次 × 面矩阵里**只跑三个代次**，全 17 代留本地。
+#
+# 为什么是这三个（判据写死在这里，换代表要改这里）：
+#   · `0.1.2-rc.1`    —— 代次表（scripts/cross-kernel/generations.ts）里**最老声明代**：
+#     老内核的工具链形状（sh 包装启动器、bundle 硬失败、英文界面）全在这一代上；
+#   · `0.4.0-alpha.1` —— **上一个有 UI 截图的代**：docs/cross-kernel-shots/ 里
+#     `0.4.0-alpha.1-ui-ghost.png` 是当代（0.4.0-rc.2）之前最近一张；
+#   · `0.4.0-rc.2`    —— **当代**（代次表末代，latest/next 都指着它）。
+# 不在表里的代次（如已删的 0.1.1-rc.2）不进 CI；verify:ui 自己会把它们报成未判定。
+#
+# 形态沿用 ci.yml 的「唯一被跑绿过」纪律：dsh-runner 标签 + 手写 clone，
+# 不用 actions/checkout（本实例上 marketplace 形态 45 条 run 全 cancelled）。
+# 2.5 步（chromium provisioning）与 ci.yml 逐字同一段——那边跑绿过的就是这边。
+name: kernels-ui
+
+on:
+  schedule:
+    # 每周一 03:41 UTC（避开整点高峰，与 ci.yml 的 push 触发错开）。
+    - cron: '41 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: '逗号分隔的代次子集（留空 = 默认三代：0.1.2-rc.1,0.4.0-alpha.1,0.4.0-rc.2）'
+        required: false
+        default: ''
+
+concurrency:
+  group: kernels-ui-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-matrix:
+    name: UI 矩阵（三代 × gui-round）
+    runs-on: [dsh-runner]
+    # 量级：install ~1-2min + build ~3s + 三代各（沙箱 ~1min + gui-round 真模型回合
+    # ~1-4min + 截图）⇒ 正常路径 ~10min。30 分钟是给 registry 抖动留的余量。
+    timeout-minutes: 30
+
+    steps:
+      - name: 0. node 版本必须满足 package.json 的 engines
+        # 与 ci.yml 第 0 步同口径（engines: ^22.19 || >=24；--experimental-strip-types）。
+        run: |
+          node -e '
+            const [maj, min] = process.versions.node.split(".").map(Number);
+            const ok = (maj === 22 && min >= 19) || maj >= 24;
+            if (!ok) {
+              console.error("✗ runner 的 node " + process.versions.node + " 不满足 engines ^22.19 || >=24");
+              process.exit(1);
+            }
+            console.log("✓ node " + process.versions.node);
+          '
+
+      - name: 1. 检出（手写 clone；private 仓 + Marketplace 可达性未验证，不用 actions/checkout）
+        env:
+          GITEA_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [ -n "$(ls -A . 2>/dev/null)" ]; then
+            echo "工作区非空（runner 已放置内容），跳过 clone："
+            ls -A | head -20
+            exit 0
+          fi
+          REF="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          HOST="${GITHUB_SERVER_URL#*://}"
+          URL="http://oauth2:${GITEA_TOKEN}@${HOST}/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth=1 --branch "$REF" "$URL" .
+          git remote set-url origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          echo "✓ 检出 ${REF} @ $(git rev-parse --short HEAD)"
+
+      - name: 2. 依赖（pnpm 优先；corepack/pnpm 不可用时 npm＋8G 堆兜底）
+        # 与 ci.yml 第 2 步同一段（run 17947 的 OOM 教训：npm 树 + 默认堆会把 tsc 打死）。
+        run: |
+          set -eu
+          note_path() {
+            echo "$1"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          if command -v corepack >/dev/null 2>&1 \
+             && corepack enable >/dev/null 2>&1 \
+             && command -v pnpm >/dev/null 2>&1 \
+             && pnpm --version >/dev/null 2>&1; then
+            note_path "安装路径：pnpm（corepack，pnpm $(pnpm --version)）→ pnpm install --frozen-lockfile"
+            pnpm install --frozen-lockfile
+          else
+            note_path "安装路径：npm 兜底（corepack/pnpm 不可用）→ npm install --legacy-peer-deps ＋ 8G 堆"
+            echo "NODE_OPTIONS=--max-old-space-size=8192" >> "${GITHUB_ENV:?GITHUB_ENV 未设置}"
+            NODE_OPTIONS=--max-old-space-size=8192 npm install --no-save --no-audit --no-fund --legacy-peer-deps
+          fi
+
+      - name: 2.5 Chromium provisioning（与 ci.yml 第 2.5 步同一段；CHROME_BIN 优先）
+        # gui-round 与 ui-matrix/capture 都经 scripts/lib/chrome-bin.ts 的解析口找
+        # chrome：CHROME_BIN → 扫 ~/.cache/ms-playwright 取最高 revision。这一段把
+        # 「缓存里没有」的 runner 镜像兜住（apk 闭包解包路是主力）。
+        run: |
+          set -eu
+          note() {
+            echo "$1"
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              printf -- '- %s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+          if [ -n "${CHROME_BIN:-}" ] && [ -x "${CHROME_BIN}" ]; then
+            note "chrome: 既有 CHROME_BIN=${CHROME_BIN}（跳过 provisioning）"
+          else
+            pick=""
+            # ② 缓存里已有 ms-playwright 浏览器：取最高 revision
+            pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
+            # ③ apk 闭包解包路（主力）：索引现拉、闭包现算、apk 现下现解
+            if [ -z "$pick" ]; then
+              note "chrome: apk 闭包解包路（aliyun/tuna 镜像）"
+              W="${RUNNER_TEMP:-/tmp}/dsh-chrome"
+              rm -rf "$W"; mkdir -p "$W/dl" "$W/prefix"
+              MIRRORS="https://mirrors.aliyun.com/alpine https://mirrors.tuna.tsinghua.edu.cn/alpine https://dl-cdn.alpinelinux.org/alpine"
+              for R in main community; do
+                for M in $MIRRORS; do
+                  curl -fsSL -m 60 "$M/v3.23/$R/x86_64/APKINDEX.tar.gz" -o "$W/$R.tgz" 2>/dev/null && break
+                done
+                tar -xzOf "$W/$R.tgz" APKINDEX > "$W/$R.idx" 2>/dev/null || true
+              done
+              cat "$W/main.idx" "$W/community.idx" > "$W/ALL.idx"
+              node -e '
+                const fs = require("fs");
+                const recs = []; let cur = null;
+                for (const l of fs.readFileSync(process.argv[1], "utf8").split("\n")) {
+                  if (/^P:/.test(l)) { cur = { name: l.slice(2), v: "", deps: [], prov: [] }; recs.push(cur); }
+                  else if (cur) {
+                    if (/^V:/.test(l)) cur.v = l.slice(2);
+                    else if (/^[dD]:/.test(l)) cur.deps.push(l.slice(2).trim().split(/\s+/)[0]);
+                    else if (/^p:/.test(l)) cur.prov.push(l.slice(2).trim());
+                  }
+                }
+                const byName = {}; for (const r of recs) byName[r.name] = r;
+                const soProv = {};
+                for (const d of recs) for (const p of d.prov) { const m = p.match(/^so:(.+?)(=|$)/); if (m) soProv[m[1]] = d.name; }
+                const seen = new Set(); const out = [];
+                const add = (name) => {
+                  if (seen.has(name)) return; seen.add(name);
+                  const r = byName[name]; if (!r) return;
+                  out.push(name + "\t" + r.v);
+                  for (const d of r.deps) {
+                    const s = d.split(/[<>=~]/)[0];
+                    if (byName[s]) add(s);
+                    else { const so = soProv[d.replace(/^so:/, "")]; if (so) add(so); }
+                  }
+                };
+                add("chromium"); add("chromium-common");
+                fs.writeFileSync(process.argv[2], out.join("\n") + "\n");
+              ' "$W/ALL.idx" "$W/closure.tsv"
+              while IFS="$(printf '\t')" read -r P V; do
+                [ -z "$V" ] && continue
+                for M in $MIRRORS; do
+                  for R in main community; do
+                    timeout 90 curl -fsSL -o "$W/dl/$P.apk" "$M/v3.23/$R/x86_64/$P-$V.apk" 2>/dev/null && break 2
+                  done
+                done
+              done < "$W/closure.tsv"
+              for f in "$W"/dl/*.apk; do tar -xzf "$f" -C "$W/prefix" 2>/dev/null || true; done
+              BIN="$W/prefix/usr/bin/chromium-browser"
+              [ -x "$BIN" ] || BIN="$W/prefix/usr/lib/chromium/chromium"
+              if [ -x "$BIN" ]; then
+                # 字体：闭包带 font-opensans；给 fontconfig 一份指向前缀字体的配置＋别名
+                mkdir -p "$W/fc/cache"
+                {
+                  printf '<?xml version="1.0"?>\n<fontconfig>\n'
+                  printf '  <dir>%s/usr/share/fonts</dir>\n' "$W/prefix"
+                  printf '  <cachedir>%s/fc/cache</cachedir>\n' "$W"
+                  printf '  <alias><family>sans-serif</family><prefer><family>Open Sans</family></prefer></alias>\n'
+                  printf '  <alias><family>sans</family><prefer><family>Open Sans</family></prefer></alias>\n'
+                  printf '</fontconfig>\n'
+                } > "$W/fc/fonts.conf"
+                LDP="$(find "$W/prefix/usr/lib" "$W/prefix/lib" -maxdepth 2 -type d 2>/dev/null | tr '\n' ':' | sed 's/:$//')"
+                {
+                  echo '#!/bin/sh'
+                  printf 'export LD_LIBRARY_PATH="%s/prefix/usr/lib:%s/prefix/lib:%s"\n' "$W" "$W" "$LDP"
+                  printf 'export FONTCONFIG_FILE="%s/fc/fonts.conf"\n' "$W"
+                  printf 'export FONTCONFIG_PATH="%s/fc"\n' "$W"
+                  printf 'exec "%s" "$@"\n' "$BIN"
+                } > "$W/chrome"
+                chmod +x "$W/chrome"
+                pick="$W/chrome"
+              fi
+            fi
+            # ④ playwright 纯下载兜底（慢路；glibc 包在 musl 上未必跑得起来）
+            if [ -z "$pick" ]; then
+              note "chrome: playwright 纯下载兜底（1800s 预算）"
+              timeout 1800 npx --yes playwright@1.64.0 install chromium >/dev/null 2>&1 || true
+              pick="$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | sort -V | tail -1 || true)"
+            fi
+            if [ -n "$pick" ]; then
+              echo "CHROME_BIN=$pick" >> "${GITHUB_ENV:?GITHUB_ENV 未设置}"
+              note "chrome: 落定 $pick（CHROME_BIN 已注入后续步骤）"
+            else
+              note "chrome: 诸路皆空——gui-round 将按教义打红（NOT-COVERED 不静默绿）"
+            fi
+          fi
+
+      - name: 3. 解析代次清单（空输入 = 默认三代）
+        run: |
+          set -eu
+          V="${{ inputs.versions }}"
+          if [ -z "$V" ]; then
+            V="0.1.2-rc.1,0.4.0-alpha.1,0.4.0-rc.2"
+          fi
+          echo "UI_MATRIX_VERSIONS=$V" >> "$GITHUB_ENV"
+          echo "代次清单：$V"
+
+      - name: 4. 构建（verify:ui 的沙箱会拷 lib/，不 build 就是拷旧字节）
+        run: npm run build
+
+      - name: 5. 前置自检（版本树 / qwen4-proxy；**不判红**，缺了会变未判定而不是常红）
+        run: |
+          set -eu
+          IFS=',' read -ra VERSIONS <<< "$UI_MATRIX_VERSIONS"
+          for v in "${VERSIONS[@]}"; do
+            if [ -d "$HOME/dsh-versions/$v/node_modules/@deepseek-ai/dsh" ]; then
+              echo "✓ 版本树 $v"
+            else
+              echo "⚠ 版本树 $v 缺失 ⇒ 该代将判「未判定」（环境不够，不是插件回归）"
+            fi
+          done
+          if curl -sf -m 4 -o /dev/null http://127.0.0.1:8443/v1/models; then
+            echo "✓ qwen4-proxy（8443）在线"
+          else
+            echo "⚠ 8443 不在线 ⇒ 模型路由全败，幽灵面会红（活宿主要先跑着）"
+          fi
+
+      - name: 6. UI 矩阵（退出码先落盘，不在这里判红）
+        # 退出码是三值语义（0 全绿 / 1 有红 / 2 有未判定），CI 只有两格 ⇒ 先落盘，
+        # 由下一步翻成本作业的结论。判据是代码（run.ts 的 rowVerdict），不是 shell。
+        run: |
+          set +e
+          mkdir -p .verify
+          npm run verify:ui -- --versions "$UI_MATRIX_VERSIONS" 2>&1 | tee .verify/ui-matrix.log
+          code=${PIPESTATUS[0]}
+          echo "$code" > .verify/ui-matrix-exit-code
+          exit 0
+
+      - name: 7. 分诊：红 ≠ 未判定
+        run: |
+          set -eu
+          code="$(cat .verify/ui-matrix-exit-code)"
+          case "$code" in
+            0) echo "✓ 全绿" ;;
+            1) echo "::error::有红——逐代读数见 .verify/ui-matrix/matrix.json 与 matrix.html"; exit 1 ;;
+            2) echo "::warning::有未判定（环境或代次表问题，不一定是插件回归）" ;;
+            *) echo "::error::退出码 $code（run.ts 自己崩了？看 .verify/ui-matrix.log）"; exit 1 ;;
+          esac
+
+      # 不传 artifact：ci.yml 的纪律是「只留被跑绿过的形态」，本实例上 actions/*
+      # 从未被认领过 ⇒ 产物留在 runner 的 .verify/ui-matrix/（共享机器，随取随看），
+      # matrix.html 点图看原图。

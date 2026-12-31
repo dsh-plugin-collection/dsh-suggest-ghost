@@ -51,7 +51,7 @@ All notable changes to this project will be documented in this file.
   且 `display≠none` 且文本非空、设置卡打开、控制台零错误（已知噪声白名单）；结论单点
   `rowVerdict`，matrix.json / matrix.html / 退出码三处同源，退出码 0 全绿 / 1 有红 / 2 有未判定。
   四个历史坑编进代码（§30.4 provider 块声明方与引用方、§32.4 chrome 解析口、§29.4 submit 读数
-  不进判据、URL 取最后一条），本轮另踩三个新坑（§34.3：qwen4-proxy 的端口占用检查、picker 看不见
+  不进判据、URL 取最后一条），本轮另踩三个新坑（§36.3：qwen4-proxy 的端口占用检查、picker 看不见
   点目录里的工作区、会话默认模型必须钉）。CI 新增第二条 workflow
   `.gitea/workflows/kernels-ui.yml`（只跑三代：最老声明代 / 上一个有 UI 截图的代 / 当代；
   chromium provisioning 复用 ci.yml 第 2.5 步），全 17 代留本地。读数：

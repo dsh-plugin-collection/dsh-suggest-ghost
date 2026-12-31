@@ -3244,3 +3244,85 @@ scripts、`docs/verification.md` 的「复跑」小节、以及各人的肌肉�
 - **`GRANDFATHERED` 名单不做历史补齐**：0.13.0 / 0.13.0-beta.0 / 0.14.0 三版的中英
   条数本就不等（英文半是发布摘要而非逐条对译）。补齐要重写三整节，收益低于成本，
   于是登记理由而不是改史。名单里的键若消失 ⇒ 也红（空转条目 = 给未来开的后门）。
+
+---
+
+
+
+## 36. UI 面矩阵：把「逐代手跑 gui-round」收成一条命令（2026-12-31，Gitea #269）
+
+### 36.1 入口与形状
+
+`npm run verify:ui`（= `scripts/ui-matrix/run.ts`，`--versions a,b` / `--out DIR` /
+`--evidence DIR` / `--versions-root DIR`）。形状照 sibling 仓 `dsh-later/scripts/ui-matrix/`
+的**判据思想**移植，不是整文件抄：那边实例自己软链版本树，这边编排仓内已有的
+`dev-sandbox.ts` + `prune-bundles.ts`。三个文件的分工：
+
+- `instance.ts` —— 逐代起沙箱：杀残留 → dev-sandbox 建 home → prune-bundles 裁到被测树 →
+  `injectModelRouting()`（§30.4 / §32.4 第 3 条：provider 块的**声明方**与
+  `suggest-ghost` / `agent-default-model` 的**引用方**一起钉）→ 8443 代理体检 →
+  杀首启 → 正式启 → 等日志里**最后一条** `dsh web:` URL+token（坑④：日志追加写，
+  一次运行里先后两个实例；token 含 `-` `_`，截断得 401 而 401 页渲染正常）。
+- `capture.ts` —— 设置卡截图 + console 账目（chrome 走 `scripts/lib/chrome-bin.ts`，
+  坑②）。插件页三代三种形状（0.3 线整页内联列表 / 0.4 线列表+详情 pane、卡收在
+  「展开其余 N 项」里），故判卡走三级：正文命中 → 搜索框过滤点行 → 展开其余项。
+- `run.ts` —— 遍历 `generations.ts` 的 `GENERATION_IDS`（或 `--versions`），逐代 shell
+  `scripts/cross-kernel/gui-round.ts` 并解析它的 verdict JSON（**聚合而不重写**；
+  gui-round 单代行为一字未动），汇成 matrix.json / matrix.html。
+
+判据（结构性，无像素阈值）：幽灵 overlay `data-shown=1` 且 `display≠none` 且文本非空；
+设置卡打开（gui-round 的 `cardShown` 与 capture 的 `cardSeen` 取或，见 §36.3 第 4 条）；
+控制台零错误（`KNOWN_CONSOLE_ERRORS` 白名单，照 dsh-later 的 rowVerdict 口径）。
+结论单点 `rowVerdict(row)`：matrix.json / matrix.html / 退出码三处都读它；
+退出码 0 全绿 / 1 有红 / 2 有未判定（实例起不来、代次不在表里、verdict 解析失败 ⇒ 未判定，
+不记在代次账上）。产物默认 `.verify/ui-matrix/`（已进 .gitignore）；`--evidence DIR` 时
+通过项与失败项**成对**落仓（`<代次>-ghost-{PASS,FAIL}.png` / `<代次>-settings-…`）+
+`ui-matrix-manifest.json`（sha256 / 字节数 / 读数）。
+
+CI：`.gitea/workflows/kernels-ui.yml` 只跑三个代次 —— `0.1.2-rc.1`（代次表最老声明代）、
+`0.4.0-alpha.1`（当代之前最近一张有 UI 截图的代）、`0.4.0-rc.2`（当代）；chromium
+provisioning 复用 ci.yml 第 2.5 步同一段；形态沿用 ci.yml 的 dsh-runner + 手写 clone。
+全 17 代留本地。
+
+### 36.2 本轮读数（2026-12-31）
+
+| 命令 | 读数 |
+|---|---|
+| `npm run verify:ui -- --versions 0.3.0-rc.4,0.4.0-rc.2` | **exit 0**；两行全 PASS：rc.4 幽灵 18 字符（`列一下常用的 worktree 命令`）/ 设置卡 nav 命中；rc.2 幽灵 21 字符（`演示一下新建 worktree 的完整流程`）/ 设置卡走 capture 的 expand 路径；控制台错误 0 / 0、警告 0 / 0；模型路由注入=是、改引用=是（agent-default-model 钉到 qwen4-local）、未声明引用=无 |
+| 反证：删沙箱 patch 里的 qwen4-local provider 块后重启再跑 | 该行 **FAIL**、`suggestion generated = 0`（⇒ instance.ts 的注入真的在做事，不是碰巧绿） |
+| `npm run test:smoke` | exit 0（链跑到末段 readme-badge） |
+| 截图 | `.verify/ui-matrix/{0.3.0-rc.4,0.4.0-rc.2}-{ghost,settings}.png`；矩阵页 `.verify/ui-matrix/matrix.html` |
+
+### 36.3 本轮踩的坑（都不是插件缺陷，但都先把矩阵读成红）
+
+1. **dev-sandbox 的端口占用检查把 `port: 8443` 也算进去**：live patch 的 qwen4-proxy 条目
+   声明 8443，而活宿主正占着它 ⇒ `副本里这些端口已被占用：8443` 直接 die。处置：instance.ts
+   给 dev-sandbox 加 `--rewrite 'port: 8443=port: 9343'`（改到的数无所谓——prune-bundles
+   随后就把 qwen4-proxy 条目裁掉，代理是借活宿主的）。
+2. **picker 看不见点目录里的工作区**：首版给 gui-round 传 `--ws <home>/ws`（在 `.verify/`
+   下），选择器的目录树不列点目录 ⇒ 找不到行 ⇒ composer 停在「Choose workspace」⇒ 三轮
+   问题全打进空气（`aeAria:"Choose workspace"` / `draft:0`，而 submit 读数还报
+   `submitted:true, how:"enter"` —— draft 为 0 时的假阳性）。处置：**不传 --ws**，用
+   gui-round 默认的 `~/xk-probe-ws`（七代实测跑通的那条路）。
+3. **会话默认模型必须钉**：活宿主 12-30 之后把 `agent-default-model` 改成
+   qoder-route/dfmodel，沙箱继承 ⇒ 新会话模型选择器空着（「请选择模型」）⇒ 回车与发送钮
+   都空转（submit `neither` / `draftLeft` 原样）⇒ 没有回合 ⇒ 没有幽灵。12-30 那轮 PASS 的
+   截图（`docs/cross-kernel-shots/0.4.0-rc.2-ui-ghost.png`）里选择器钉着
+   「Qwen4-35B-A3B 无审查 (本地双4090)」——那就是当时人工钉过的痕迹。处置：
+   `injectModelRouting` 把 `agent-default-model` 与 `suggest-ghost` 一起钉到
+   qwen4-local / qwen4-35b-a3b-uncensored。
+4. **0.4 的插件页是列表 + 详情 pane**：本插件的卡收在「展开其余 9 项」里 ⇒ gui-round 的
+   正文判读误判 `cardShown=false`（0.4.0-rc.2 实测），而 0.3 线的整页内联列表能命中。
+   处置：capture.ts 三级判卡（正文 → 搜索框过滤点行 → 展开其余项），rowVerdict 取两边之或；
+   哪边看见的写进 bits（`设置卡：开（capture）`）。
+5. **submit 读数两个方向都不可信（§29.4 再确认）**：本轮 rc.4 / rc.2 的 submit 全是
+   `neither` 且幽灵确实没出（draft 真没发出去）；而 §29.4 那轮是 `neither` 但幽灵出了。
+   ⇒ submit 只留痕进 matrix.json（`submitTrace`），判据只看 ghost / 设置卡 / console。
+
+### 36.4 未判定
+
+- **全 17 代没跑**：本轮只验了两代（任务书的验证面）。17 代全量留本地一条命令，未在本轮执行。
+- **CI 的 kernels-ui.yml 没在 runner 上跑过**：workflow 新加，首跑待排期（每周一 03:41 UTC /
+  手动 dispatch）。runner 上 `~/dsh-versions` 三代树在位（本机即 runner），但 8443 代理与
+  chrome provisioning 的首跑读数还没有。
+- **设置写面**仍按 §26.7 / §32.5 的口径未判定，矩阵不覆盖它。

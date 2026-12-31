@@ -12,3 +12,8 @@ wt/
 # agent 会话产物（证据截图、草稿、临时 worktree）。证据要不要入库是产品决定，
 # 现状：scratch/evidence 留盘但**不入库**（1.9M 二进制截图会把 diff 撑爆）。
 .agents/
+
+# UI 矩阵（npm run verify:ui）的默认产物目录：逐代沙箱 home（instances/）、
+# 截图、matrix.json / matrix.html。随时可重跑，不入库；进仓的证据走 --evidence
+# 显式落 docs/cross-kernel-shots/（文件名带 -PASS/-FAIL）。
+.verify/
